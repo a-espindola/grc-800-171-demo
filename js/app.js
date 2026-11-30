@@ -25,7 +25,7 @@ function modal(html, buttons=[{label:"OK",value:true,pri:true}]){
 const confirmBox = (title, body, label="Confirm", danger=false) => modal(`<h3>${esc(title)}</h3><p class="muted">${body}</p>`, [{label:"Cancel",value:false},{label,value:true,pri:!danger,danger}]);
 
 /* ===================== Data layer ===================== */
-const COLS = ["controls","poam","assessments","policies","risks","settings","assets","reviews","requests","signoffs"];
+const COLS = ["controls","poam","assessments","policies","risks","settings","assets","reviews","requests","incidents","signoffs"];
 const S = Object.fromEntries(COLS.map(c=>[c,{}]));
 /* DB / USER / DL are shared-storage, identity, and download services available when the app is hosted
    on a platform that provides them. This public demo never sets them: it always runs in local mode. */
@@ -202,8 +202,10 @@ const VIEWS = {
   poam:{label:"POA&M",icon:'<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   assessments:{label:"Assessments & Audits",icon:'<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3"/>'},
   "evidence-requests":{label:"Evidence Requests",icon:'<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 13h6M9 17h4"/>'},
+  contracts:{label:"Contract Obligations",icon:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 15l2 2 4-4"/>'},
   assets:{label:"Asset Inventory",icon:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',grp:"Operations"},
   "access-reviews":{label:"Access Reviews",icon:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'},
+  incidents:{label:"Incident Log (DFARS 7012)",icon:'<path d="M7 18v-6a5 5 0 0 1 10 0v6M5 21h14M5 18h14M12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4"/>'},
   policies:{label:"Policies",icon:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8"/>',grp:"Governance"},
   risks:{label:"Risk Register",icon:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'},
   evidence:{label:"Evidence",icon:'<path d="M21.4 11.1 12.2 20.3a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>'},
@@ -211,6 +213,7 @@ const VIEWS = {
   "org-settings":{label:"Organization",icon:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'}
 };
 let VIEW="dashboard";
+const CREDIT_FOOTER = `<footer class="credit">Created by <a href="https://github.com/a-espindola" rel="noopener noreferrer">Andres Espindola</a> · Built with AI assistance (Claude by Anthropic) · <a href="https://github.com/a-espindola/grc-800-171-demo" rel="noopener noreferrer">Source on GitHub</a> · Demo for educational and practice use only</footer>`;
 const UI = { ctrl:{q:"",fam:"",st:"",lvl:"",pts:"",owner:"",typ:""}, poam:{st:"open"}, pol:{tab:"library"}, risk:{st:""} };
 
 function navHTML(){
@@ -218,13 +221,14 @@ function navHTML(){
   const pols=Object.keys(S.policies).length;
   return Object.entries(VIEWS).map(([k,v])=>{
     const openReq=Object.values(S.requests).filter(reqOpen).length;
-    const cnt = k==="poam"&&openPoam?openPoam : k==="policies"&&pols?pols : k==="evidence-requests"&&openReq?openReq : null;
+    const incDue=incidentsDueCount();
+    const cnt = k==="poam"&&openPoam?openPoam : k==="policies"&&pols?pols : k==="evidence-requests"&&openReq?openReq : k==="incidents"&&incDue?incDue : k==="contracts"&&contractIssues()?contractIssues() : null;
     return `${v.grp?`<div class="grp">${v.grp}</div>`:""}<a href="#${k}" class="${VIEW===k?"on":""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${v.icon}</svg>${esc(v.label)}${cnt!=null?`<span class="cnt">${cnt}</span>`:""}</a>`;
   }).join("");
 }
 function bannerHTML(){
   if(VIEW!=="dashboard" && VIEW!=="org-settings") return "";
-  return `<div class="banner info"><span><b>Demo workspace.</b> Sample data for a fictional company. Everything you change is stored only in this browser (localStorage); nothing is sent anywhere.</span><span class="row" style="margin-left:auto"><button class="btn sm" data-act="demo-reset">Reset demo data</button><button class="btn sm" data-act="demo-clear">Start empty</button></span></div>`;
+  return `<div class="banner info"><span><b>Demo workspace created by Andres Espindola with AI assistance.</b> Sample data for a fictional company. Everything you change is stored only in this browser (localStorage); nothing is sent anywhere.</span><span class="row" style="margin-left:auto"><button class="btn sm" data-act="demo-reset">Reset demo data</button><button class="btn sm" data-act="demo-clear">Start empty</button></span></div>`;
 }
 function head(title, sub, actions=""){ return `${bannerHTML()}<div class="top"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:""}</div><div class="row">${actions}</div></div>`; }
 
@@ -235,11 +239,18 @@ function render(){
   $("#nav").innerHTML=navHTML();
   const org=settings();
   $("#orgname").textContent = org.org ? org.org : "Set up your organization";
-  const fn = {dashboard:vDashboard, controls:vControls, poam:vPoam, assessments:vAssess, policies:vPolicies, risks:vRisks, assets:vAssets, "access-reviews":vReviews, "evidence-requests":vRequests, evidence:vEvidence, reports:vReports, "org-settings":vSettings}[VIEW] || vDashboard;
-  $("#main").innerHTML = MODE==="loading" ? `<div class="empty">Loading workspace…</div>` : fn();
+  const fn = {dashboard:vDashboard, controls:vControls, poam:vPoam, assessments:vAssess, policies:vPolicies, risks:vRisks, assets:vAssets, "access-reviews":vReviews, "evidence-requests":vRequests, incidents:vIncidents, contracts:vContracts, evidence:vEvidence, reports:vReports, "org-settings":vSettings}[VIEW] || vDashboard;
+  $("#main").innerHTML = (MODE==="loading" ? `<div class="empty">Loading workspace…</div>` : fn()) + CREDIT_FOOTER;
   if(aid && !$("#drawer").contains(a)){ const n=document.getElementById(aid); if(n && n!==document.activeElement){ n.focus(); if(sel && n.setSelectionRange) try{n.setSelectionRange(sel[0],sel[1]);}catch(e){} } }
-  resolveNames();
+  resolveNames(); makeFocusable($("#main"));
 }
+/* Keyboard access: clickable rows and tiles get focus and respond to Enter / Space */
+function makeFocusable(root){ $$("tr.click, .tile.click, .stack[data-act]", root).forEach(el=>{ el.tabIndex=0; el.setAttribute("role","button"); }); }
+document.addEventListener("keydown", e=>{
+  if(e.key!=="Enter" && e.key!==" ") return;
+  const el=e.target; if(!el.matches || !el.matches("tr.click[data-act], .tile.click[data-act], .stack[data-act]")) return;
+  e.preventDefault(); el.click();
+});
 function route(){ if($("#drawer").classList.contains("on")) closeDrawer(true); const h=(location.hash||"").slice(1); VIEW = VIEWS[h] ? h : "dashboard"; render(); window.scrollTo(0,0); }
 
 /* ---------- Dashboard ---------- */
@@ -266,7 +277,8 @@ function vDashboard(){
     ...openP.filter(p=>p.due && daysUntil(p.due)>=0 && daysUntil(p.due)<=30).map(p=>({d:p.due,t:`POA&M due — ${p.ctrl}`,h:"#poam"})),
     ...Object.values(S.requests).filter(r=>reqOpen(r)&&r.status!=="Provided"&&r.due&&daysUntil(r.due)<=30).map(r=>({d:r.due,t:`Evidence request ER-${String(r.num||0).padStart(3,"0")}: ${r.title||""}`,h:"#evidence-requests"})),
     ...Object.values(S.reviews).filter(r=>r.status!=="Completed"&&r.due&&daysUntil(r.due)<=30).map(r=>({d:r.due,t:`Access review due: ${r.name||""}`,h:"#access-reviews"})),
-    ...Object.values(S.reviews).filter(r=>reviewNextDue(r)&&daysUntil(reviewNextDue(r))<=30).map(r=>({d:reviewNextDue(r),t:`Next access review: ${r.system||""} · ${r.scope||""}`,h:"#access-reviews"}))
+    ...Object.values(S.reviews).filter(r=>reviewNextDue(r)&&daysUntil(reviewNextDue(r))<=30).map(r=>({d:reviewNextDue(r),t:`Next access review: ${r.system||""} · ${r.scope||""}`,h:"#access-reviews"})),
+    ...incidentUpcoming(), ...contractUpcoming(), ...sspUpcoming()
   ].sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
   const unassessed=sc.counts.not_assessed;
   return head(esc(org.system||"Compliance overview"), `${org.org?esc(org.org)+" · ":""}NIST SP 800-171 Rev 2 · CMMC Level 2`)+
@@ -694,34 +706,21 @@ function vEvidence(){
 /* ---------- Reports ---------- */
 function vReports(){
   const items=[
-    ["ssp-docx","System Security Plan (Word)","Editable SSP with system identification, asset inventory summary, each requirement's implementation, objectives, evidence, and POA&M summary.",".docx"],
+    ["ssp-docx","System Security Plan (Word)","Editable SSP: identification, contacts and roles, CUI and data flow, locations, users from access reviews, assets, cloud and provider tables, each requirement's implementation, POA&M with points, supporting documents, approval, and revision history.",".docx"],
     ["poam-docx","Plan of Action & Milestones (Word)","Landscape POA&M with OMB-style fields: weakness, point of contact, resources, milestones, scheduled completion, source, status.",".docx"],
-    ["ssp","System Security Plan (printable)","Same content as a single web page you can print or save as PDF.",".html"],
+    ["ssp","System Security Plan (printable)","The same content as the Word SSP, as one web page you can print or save as PDF.",".html"],
     ["sprs","SPRS score summary","Score, deductions, and unmet requirements per the DoD Assessment Methodology.",".html"],
     ["controls","Controls register","All 110 requirements with status, owner, and review dates.",".csv"],
     ["objectives","Assessment objectives worksheet","All 320 NIST SP 800-171A objectives with status, notes, and examine / interview / test methods.",".csv"],
     ["poam","POA&M","All POA&M items with milestones and eligibility.",".csv"],
     ["risks","Risk register",".csv export of all risks.",".csv"],
+    ["incidents","Cyber incident log (DFARS 7012)","Every incident with its 72-hour result, DIBNet report number, DC3 submission, 90-day preservation date, and DoD requests.",".csv"],
     ["signoffs","Sign-off register","Every sign-off with signer, time, what was signed, and its content fingerprint.",".csv"],
     ["backup","Full backup","Every record in this workspace, for restore or migration.",".json"]
   ];
   return head("Reports & export","Generate assessment-ready artifacts and back up your data.")+
   `<div class="grid g2">${items.map(([k,t,d,ext])=>`<div class="card"><h3>${t}<span class="sub">${ext}</span></h3><p class="muted small" style="margin-top:-4px">${d}</p><button class="btn" data-act="report" data-k="${k}">Generate</button></div>`).join("")}
   <div class="card wr"><h3>Restore from backup<span class="sub">.json</span></h3><p class="muted small" style="margin-top:-4px">Imports records from a backup file. Records with the same ID are overwritten.</p><input type="file" id="importf" accept=".json,application/json"></div></div>`;
-}
-function sspHTML(){
-  const o=settings(); const sc=computeScore();
-  const row=c=>{const r=rec("controls",c.id); return `<tr><td>${c.id}<br><small>${c.cmmc}</small></td><td><b>${esc(c.title)}</b><br><small>${esc(c.text)}</small></td><td>${STATUS_BY_K[ctrlStatus(c.id)].label}${r.partialCredit?" (partial credit)":""}</td><td>${esc(r.responsibility||"Organization")}</td><td>${esc(r.impl||"").replace(/\n/g,"<br>")||"<i>Not documented</i>"}${r.odp?`<br><small><b>Parameters:</b> ${esc(r.odp)}</small>`:""}<br><small><b>800-171A objectives met:</b> ${(()=>{const o=objSummary(c.id);return `${o.met+o.na}/${o.total}${o.notMet?` (${o.notMet} not met)`:""}`;})()}</small>${(r.evidence||[]).length?`<br><small><b>Evidence:</b> ${(r.evidence).map(e=>esc(e.name)).join("; ")}</small>`:""}</td><td>${esc(r.owner||"")}</td></tr>`;};
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>System Security Plan — ${esc(o.system||"")}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:30px;color:#111}table{border-collapse:collapse;width:100%;margin:8px 0 20px}td,th{border:1px solid #bbb;padding:5px 7px;vertical-align:top;text-align:left}th{background:#eee}h1{font-size:22px}h2{font-size:15px;margin-top:26px;background:#1c5cab;color:#fff;padding:6px 10px}small{color:#444}</style></head><body>
-  <h1>System Security Plan</h1><p style="background:#fde9b0;color:#3d2e00;padding:8px 12px;border-radius:6px;font-family:Arial,sans-serif;font-size:12px"><b>DEMO</b> — For educational and practice purposes only. All data is fictional.</p>
-  <table><tr><th>Organization</th><td>${esc(o.org||"")}</td><th>System</th><td>${esc(o.system||"")}</td></tr><tr><th>CAGE / UEI</th><td>${esc(o.cage||"")} ${esc(o.uei||"")}</td><th>Generated</th><td>${today()}</td></tr><tr><th>System owner</th><td>${esc(o.sysOwner||"")}</td><th>Security officer</th><td>${esc(o.isso||o.iso||"")}</td></tr><tr><th>SPRS score</th><td>${sc.score} / 110</td><th>Requirements MET</th><td>${sc.met} / 110</td></tr></table>
-  <h2>1. System description & boundary</h2><p>${esc(o.scope||"[Describe the system, its purpose, CUI processed, and the assessment boundary.]").replace(/\n/g,"<br>")}</p>
-  <h2>2. Environment of operation</h2><p>${esc(o.env||"[Describe locations, cloud services, networks, and asset categories (CUI, Security Protection, Contractor Risk Managed, Specialized, Out-of-Scope).]").replace(/\n/g,"<br>")}</p>
-  <h2>3. Interconnections & external service providers</h2><p>${esc(o.connections||"[List connections to other systems and ESPs/CSPs with their FedRAMP status.]").replace(/\n/g,"<br>")}</p>
-  <h2>4. Security requirement implementation</h2>
-  ${Object.entries(FAMILIES).map(([fk,f])=>`<h3>${f.n} ${f.name} (${fk})</h3><table><tr><th style="width:9%">Req.</th><th style="width:25%">Requirement</th><th style="width:10%">Status</th><th style="width:10%">Responsibility</th><th>Implementation</th><th style="width:9%">Owner</th></tr>${CONTROLS.filter(c=>c.fam===fk).map(row).join("")}</table>`).join("")}
-  <h2>5. Plan of Action & Milestones</h2><table><tr><th>#</th><th>Req.</th><th>Weakness</th><th>Plan</th><th>Due</th><th>Status</th></tr>${Object.values(S.poam).sort((a,b)=>(a.num||0)-(b.num||0)).map(p=>`<tr><td>${p.num||""}</td><td>${esc(p.ctrl)}</td><td>${esc(p.weakness||"")}</td><td>${esc(p.plan||"")}</td><td>${esc(p.due||"")}</td><td>${esc(p.status||"")}</td></tr>`).join("")}</table>
-  <h2>6. Approval</h2><table><tr><th>Name / Title</th><th>Signature</th><th>Date</th></tr><tr><td style="height:40px">&nbsp;</td><td></td><td></td></tr></table></body></html>`;
 }
 function sprsHTML(){
   const sc=computeScore(), R=readiness(), o=settings();
@@ -743,6 +742,7 @@ async function runReport(k){
   if(k==="poam") return exportPoam();
   if(k==="objectives") return exportObjectives();
   if(k==="risks") return exportRisks();
+  if(k==="incidents") return exportIncidents();
   if(k==="backup") return offerFile(`grc_backup_${today()}.json`, JSON.stringify({app:"grc-800-171",version:1,exported:new Date().toISOString(),data:S},null,1));
 }
 const exportControls=()=>offerFile(`controls_${today()}.csv`, toCSV([["Requirement","CMMC practice","Family","Requirement type","Title","Requirement text","SPRS points","Objectives met","Level 1","POA&M eligible","Status","Partial credit","Responsibility","Owner","Implemented by","Implementation statement","Parameters","Evidence","Last reviewed","Next review"],
@@ -767,11 +767,16 @@ async function importBackup(file){
 const ORG_SPEC=[
   {sect:"Demo"},{k:"demoUser",label:"Your name (shown on demo sign-offs)"},
   {sect:"Organization"},{k:"org",label:"Organization name"},{k:"system",label:"System / enclave name",ph:"e.g., CUI Enclave"},
-  {k:"cage",label:"CAGE code"},{k:"uei",label:"UEI"},{k:"sysOwner",label:"System owner"},{k:"isso",label:"Information security officer"},
+  {k:"cage",label:"CAGE code"},{k:"uei",label:"UEI"},{k:"address",label:"Address",full:true},{k:"sysOwner",label:"System owner"},{k:"isso",label:"Information security officer"},
   {sect:"SSP content"},
   {k:"scope",label:"System description & assessment boundary",type:"textarea",rows:4},
+  {k:"dataflow",label:"CUI data flow",type:"textarea",rows:3,ph:"How CUI enters the system, where it is processed and stored, and how it leaves"},
+  {k:"diagrams",label:"Network and data flow diagrams",full:true,ph:"Diagram names, versions, dates, and where they are kept"},
   {k:"env",label:"Environment of operation",type:"textarea",rows:3},
-  {k:"connections",label:"Interconnections & external service providers",type:"textarea",rows:3},
+  {k:"connections",label:"Other interconnection notes",type:"textarea",rows:2,ph:"Anything not covered by the cloud, provider, and interconnection tables below"},
+  {sect:"SSP approval"},
+  {k:"sspVersion",label:"SSP version",ph:"e.g., 2.1"},{k:"sspApproved",label:"Date approved",type:"date",help:"Next review = approval date + the review cycle below."},
+  {k:"approver",label:"Senior official (approver)",full:true},
   {sect:"Compliance dates"},
   {k:"targetLevel",label:"Target CMMC level",type:"select",options:["Level 2 (C3PAO)","Level 2 (Self)","Level 1 (Self)","Level 3 (DIBCAC)"]},
   {k:"conditionalDate",label:"Conditional status date",type:"date",help:"POA&M closeout deadline = this date + 180 days"},
@@ -779,7 +784,7 @@ const ORG_SPEC=[
 ];
 function vSettings(){
   return head("Organization","These details populate the SSP and reports.")+
-  `<div class="card" id="orgform">${formHTML(ORG_SPEC,settings())}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn pri wr" data-act="org-save">Save</button></div></div>
+  `<div class="card" id="orgform">${formHTML(ORG_SPEC,settings())}${SSP_ORG_TABLES.map(tblHTML).join("")}<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn pri wr" data-act="org-save">Save</button></div></div>
   <div class="card" style="margin-top:14px"><h3>Workspace</h3><p class="small muted" style="margin-top:-4px">Storage: <b>this browser only (localStorage)</b>. No data leaves your device. Requirements: NIST SP 800-171 Rev 2 (110), CMMC 2.0 Levels 1 and 2 (32 CFR 170).</p>
   <p class="small muted">Do not enter CUI, passwords, or other secrets into this tool — record references to where evidence is stored instead.</p>
   <button class="btn danger wr" data-act="wipe">Delete all workspace data…</button></div>`;
@@ -827,7 +832,7 @@ document.addEventListener("click", async e=>{
     case "open-risk": return openRisk(id);
     case "risk-save": { const f=readForm($("#rform")); if(!f.title){toast("Name the risk");return;} const prev=id?rec("risks",id):{}; if(await save("risks",id||uid(),{...prev,...f},id?(prev.status!==f.status?`status → ${f.status}`:"updated"):"created")){drawerDirty=false;toast("Risk saved");closeDrawer(true);} return; }
     case "risk-del": if(await confirmBox("Delete risk?","This can't be undone.","Delete",true)){ await del("risks",id); closeDrawer(true);} return;
-    case "org-save": { const f=readForm($("#orgform")); if(await save("settings","org",{...settings(),...f})) toast("Organization saved"); return; }
+    case "org-save": { const f=readForm($("#orgform")); const t=readTables($("#orgform")); if(await save("settings","org",{...settings(),...f,tables:{...(settings().tables||{}),...t}})) toast("Organization saved"); return; }
     case "report": return runReport(a.dataset.k);
     case "export-controls": return exportControls();
     case "export-poam": return exportPoam();

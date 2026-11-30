@@ -38,6 +38,8 @@ You can verify this yourself: open DevTools → **Network**, reload, and click a
 - **POA&M** with eligibility flags, milestones, and a 180-day conditional-status countdown.
 - **Assessments & audits** with point-in-time snapshots, findings, and an SPRS trend chart.
 - **Evidence requests** for tracking what an assessor or prime contractor asks for. Each request has an owner, a due date, and a status, and you can add many at once by pasting a list.
+- **Cyber incident log (DFARS 252.204-7012)** that tracks the clause's incident duties: a live 72-hour countdown from discovery to the DIBNet report, the report number, medium assurance certificate use, malware submission to DC3, the 90-day image preservation hold, DoD forensic and damage assessment requests, and notifying the prime when you're a subcontractor. Report deadlines and preservation end dates appear on the dashboard, and the log exports to CSV.
+- **Contract obligations**: 15 checks on the duties that come with the contract, beyond the 110 requirements. DFARS 252.204-7012 (FedRAMP Moderate or equivalent cloud, 72-hour reporting, the DIBNet medium assurance certificate, flow-down), 7021 (CMMC status for you and your subcontractors), and provision 7025 (a CMMC UID at the required level for each system on each contract); FAR 52.240-93 basic safeguarding (formerly 52.204-21); FAR 52.240-91 prohibited products (formerly 52.204-23, -25, -27: Kaspersky, Section 889 telecom and video surveillance, and ByteDance apps), screened against the asset inventory; and SPRS currency and the annual affirmation under 32 CFR 170. Reflects DoD's February 2026 FAR overhaul deviations (DFARS 7019 removed, 7020 renumbered) and accepts old clause numbers for contracts awarded earlier.
 
 ### Operations
 - **Asset inventory** with CMMC Level 2 scoping categories (CUI, Security Protection, Contractor Risk Managed, Specialized, Out-of-Scope), configuration baselines, FIPS crypto tracking, and CSV import.
@@ -49,7 +51,8 @@ You can verify this yourself: open DevTools → **Network**, reload, and click a
 - **Risk register** with a 5×5 heat map.
 
 ### Reports
-- **System Security Plan (.docx)** and **POA&M (.docx)**: editable Word documents generated in the browser.
+- **System Security Plan (.docx and printable HTML)** built from one shared model, so both formats always match. Ten sections: identification (with DFARS contracts), contacts and roles, CUI handled and data flow, physical locations, user counts from the latest completed access reviews, asset inventory, cloud services with FedRAMP status, external service providers and interconnections, each requirement's implementation, POA&M with SPRS point values and remediation plans, supporting documents pulled from the policy library, and approval with revision history and the next review date.
+- **POA&M (.docx)**: editable Word document generated in the browser.
 - CSV exports: controls, 800-171A objectives worksheet, POA&M, assets, access reviews, evidence requests, risk register, and sign-off register. Plus a full JSON backup and restore.
 
 | | |
@@ -88,7 +91,11 @@ js/catalog.js              110 requirements, CMMC IDs, SPRS weights, POA&M rules
 js/nist-800-171-rev2.js    NIST discussion text and basic/derived types (SP 800-171 Rev 2)
 js/nist-800-171a.js        320 assessment objectives and examine/interview/test methods (SP 800-171A)
 js/app.js                  Core views: dashboard, controls, POA&M, assessments, policies, risks, reports
-js/modules.js              Assets, access reviews, evidence requests, sign-offs, Word export
+js/modules.js              Assets, access reviews, evidence requests, sign-offs, Word export helpers
+js/incidents.js            Cyber incident log (DFARS 252.204-7012)
+js/ssp.js                  SSP data tables and the SSP export (Word and HTML from one model)
+js/prohibited.js           FAR 52.240-91 prohibited-product screening of the asset inventory
+js/contracts.js            Contract obligations (DFARS 7012 / 7021 / 7025, FAR 52.240-91 / 52.240-93, 32 CFR 170)
 js/demo-data.js            Fictional sample dataset (dates are relative to today)
 js/main.js                 Startup
 lib/docx.iife.js           docx v9.8.1 (MIT), used for Word export

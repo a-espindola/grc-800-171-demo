@@ -91,6 +91,7 @@ const ASSET_TYPES = ["Server","Workstation","Laptop","Mobile device","Network de
 const ASSET_SPEC = [
   {k:"name",label:"Asset name",ph:"e.g., FS01 file server"},
   {k:"type",label:"Type",type:"select",options:ASSET_TYPES},
+  {k:"vendor",label:"Manufacturer / vendor",ph:"e.g., Dell, Cisco, Microsoft",help:"Screened against FAR 52.240-91 prohibited products."},
   {k:"category",label:"CMMC asset category",type:"select",options:ASSET_CATS.map(c=>[c.k,c.label]),help:"See CMMC Level 2 Scoping Guidance."},
   {k:"status",label:"Status",type:"select",options:["Active","Planned","Retired"]},
   {k:"owner",label:"Owner"},{k:"location",label:"Location",ph:"Site / room / cloud region"},
@@ -105,7 +106,7 @@ const ASSET_SPEC = [
   {k:"ctrls",label:"Related 800-171 requirements",type:"tags",full:true,ph:"3.4.1, 3.13.1 …"},
   {k:"notes",label:"Notes",type:"textarea",rows:3}
 ];
-const ASSET_ALIASES = {name:["name","asset","assetname","device","devicename","computername"],type:["type","assettype","devicetype","class"],category:["category","cmmccategory","assetcategory","scope"],status:["status","state"],owner:["owner","assignedto","user","primaryuser"],location:["location","site","room"],environment:["environment","env"],hostname:["hostname","fqdn","dnsname"],ip:["ip","ipaddress","ipaddresses"],os:["os","operatingsystem","osversion","firmware"],serial:["serial","serialnumber","assettag","tag"],provider:["provider","vendor","esp"],notes:["notes","comments","description"]};
+const ASSET_ALIASES = {name:["name","asset","assetname","device","devicename","computername"],type:["type","assettype","devicetype","class"],category:["category","cmmccategory","assetcategory","scope"],status:["status","state"],owner:["owner","assignedto","user","primaryuser"],location:["location","site","room"],environment:["environment","env"],hostname:["hostname","fqdn","dnsname"],ip:["ip","ipaddress","ipaddresses"],os:["os","operatingsystem","osversion","firmware"],serial:["serial","serialnumber","assettag","tag"],provider:["provider","esp","hostedby"],vendor:["vendor","manufacturer","make","brand"],notes:["notes","comments","description"]};
 function mapCategory(v){ v=String(v||"").toLowerCase(); if(!v) return ""; if(/out/.test(v)) return "oos"; if(/special/.test(v)) return "specialized"; if(/risk|crma/.test(v)) return "crma"; if(/protect|spa|security/.test(v)) return "spa"; if(/cui/.test(v)) return "cui"; return ""; }
 const UIX = { asset:{q:"",cat:"all",type:"",st:"Active"}, req:{st:"open",assess:""}, rev:{st:""} };
 
@@ -113,10 +114,11 @@ function vAssets(){
   const all=Object.entries(S.assets); const f=UIX.asset, q=f.q.toLowerCase();
   const active=all.filter(([k,a])=>(a.status||"Active")!=="Retired");
   const counts={}; active.forEach(([k,a])=>{counts[a.category||""]=(counts[a.category||""]||0)+1;});
-  const list=all.filter(([k,a])=>(f.cat==="all"||(a.category||"")===f.cat)&&(!f.type||a.type===f.type)&&(!f.st||(a.status||"Active")===f.st)&&(!q||[a.name,a.hostname,a.ip,a.owner,a.location,a.os,a.serial,a.provider].join(" ").toLowerCase().includes(q))).sort((a,b)=>(a[1].name||"").localeCompare(b[1].name||""));
+  const list=all.filter(([k,a])=>(f.cat==="all"||(a.category||"")===f.cat)&&(!f.type||a.type===f.type)&&(!f.st||(a.status||"Active")===f.st)&&(!q||[a.name,a.vendor,a.hostname,a.ip,a.owner,a.location,a.os,a.serial,a.provider].join(" ").toLowerCase().includes(q))).sort((a,b)=>(a[1].name||"").localeCompare(b[1].name||""));
   const inScope=active.filter(([k,a])=>a.category&&a.category!=="oos").length;
   return head("Asset inventory","Hardware, software, and cloud services with their CMMC Level 2 asset category. Supports scoping and requirement 3.4.1.",
     `<button class="btn" data-act="asset-export">Export CSV</button><button class="btn wr" data-act="asset-import">Import CSV</button><button class="btn pri wr" data-act="asset-new">+ New asset</button>`)+
+  prohibitedBanner()+
   `<div class="grid g4" style="margin-bottom:14px">${ASSET_CATS.map(c=>`<div class="card tile click" data-act="asset-cat" data-cat="${c.k}" style="cursor:pointer;${f.cat===c.k?"outline:2px solid var(--accent)":""}"><div class="lbl"><span class="pill" style="border:none;padding:0;background:none;white-space:normal;align-items:flex-start"><i style="background:${c.color}"></i>${esc(c.label)}</span></div><div class="val">${counts[c.k]||0}</div></div>`).join("")}</div>
   <div class="muted small" style="margin:-4px 0 12px">${inScope} active assets in the assessment scope (CUI, Security Protection, Contractor Risk Managed, Specialized). ${f.cat!=="all"?`<a href="#assets" data-act="asset-cat" data-cat="all">Show all categories</a> · ${esc(CAT_BY_K[f.cat]?.desc||"")}`:""}</div>
   <div class="filters"><input type="search" id="aq" placeholder="Search name, host, IP, owner…" value="${esc(f.q)}" data-filterx="asset.q">
@@ -124,14 +126,14 @@ function vAssets(){
     <select id="ast" data-filterx="asset.st"><option value="">Any status</option>${["Active","Planned","Retired"].map(t=>`<option ${f.st===t?"selected":""}>${t}</option>`).join("")}</select>
     <span class="muted small">${list.length} shown</span></div>
   <div class="tbl"><table><thead><tr><th>Asset</th><th>Type</th><th>Category</th><th>Owner</th><th>Location</th><th>OS / version</th><th>Baseline</th><th>Verified</th></tr></thead><tbody>
-  ${list.map(([k,a])=>{const c=CAT_BY_K[a.category||""]; const old=a.reviewed&&daysUntil(a.reviewed)<-365; return `<tr class="click" data-act="asset-open" data-id="${k}"><td><b>${esc(a.name||"(unnamed)")}</b><div class="muted small">${esc([a.hostname,a.ip].filter(Boolean).join(" · "))}</div></td><td class="small">${esc(a.type||"")}</td><td>${pillC(c.label,c.color)}</td><td>${esc(a.owner||"")}</td><td class="small">${esc(a.location||"")}</td><td class="small">${esc(a.os||"")}</td><td class="small">${esc(a.baseline||"")}</td><td class="small" style="${old?"color:var(--crit);font-weight:600":""}">${fmtDate(a.reviewed)}</td></tr>`;}).join("")||`<tr><td colspan="8" class="empty">No assets yet. Add them one at a time or import a CSV export from your RMM, Intune, or a spreadsheet.</td></tr>`}
+  ${list.map(([k,a])=>{const c=CAT_BY_K[a.category||""]; const old=a.reviewed&&daysUntil(a.reviewed)<-365; return `<tr class="click" data-act="asset-open" data-id="${k}"><td><b>${esc(a.name||"(unnamed)")}</b> ${prohibitedTag(a)}<div class="muted small">${esc([a.vendor,a.hostname,a.ip].filter(Boolean).join(" · "))}</div></td><td class="small">${esc(a.type||"")}</td><td>${pillC(c.label,c.color)}</td><td>${esc(a.owner||"")}</td><td class="small">${esc(a.location||"")}</td><td class="small">${esc(a.os||"")}</td><td class="small">${esc(a.baseline||"")}</td><td class="small" style="${old?"color:var(--crit);font-weight:600":""}">${fmtDate(a.reviewed)}</td></tr>`;}).join("")||`<tr><td colspan="8" class="empty">No assets yet. Add them one at a time or import a CSV export from your RMM, Intune, or a spreadsheet.</td></tr>`}
   </tbody></table></div>`;
 }
 function openAsset(id){
   const a = id ? rec("assets",id) : {status:"Active",type:"Server",category:"",environment:"On-premises",reviewed:today()};
   const c=CAT_BY_K[a.category||""];
   openDrawer({title:id?esc(a.name||"Asset"):"New asset", sub:pillC(c.label,c.color),
-    body:`<div class="req small" id="catdesc">${esc(c.desc)}</div><div id="asform">${formHTML(ASSET_SPEC,a)}</div><div class="sect">History</div><div class="hist">${(a.history||[]).map(h=>`<div>${fmtDate(h.at.slice(0,10))} — ${esc(h.msg)} ${h.by?"· "+who(h.by):""}</div>`).join("")||'<span class="muted">—</span>'}</div>`,
+    body:`${prohibitedWarning(a)}<div class="req small" id="catdesc">${esc(c.desc)}</div><div id="asform">${formHTML(ASSET_SPEC,a)}</div><div class="sect">History</div><div class="hist">${(a.history||[]).map(h=>`<div>${fmtDate(h.at.slice(0,10))} — ${esc(h.msg)} ${h.by?"· "+who(h.by):""}</div>`).join("")||'<span class="muted">—</span>'}</div>`,
     foot:`${id?`<button class="btn danger wr" data-act="asset-del" data-id="${id}" style="margin-right:auto">Delete</button>`:""}<button class="btn" data-act="close-drawer">Close</button><button class="btn pri wr" data-act="asset-save" data-id="${id||""}">Save</button>`});
   $("#f_category").addEventListener("change",e=>{ $("#catdesc").textContent=CAT_BY_K[e.target.value]?.desc||""; });
 }
@@ -269,50 +271,6 @@ function headerFooter(D, left){
     footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({font:"Arial",size:16,color:"595959",children:["Page ",PageNumber.CURRENT," of ",PageNumber.TOTAL_PAGES]})]})]})}
   };
 }
-async function buildSSPDoc(){
-  const D=await loadDocx(); const {Document,HeadingLevel}=D; const K=docxKit(D);
-  const o=settings(); const sc=computeScore(); const ot=objTotals();
-  const assets=Object.values(S.assets).filter(a=>(a.status||"Active")!=="Retired");
-  const cnt=k=>assets.filter(a=>(a.category||"")===k).length;
-  const ch=[];
-  ch.push(new D.Paragraph({heading:HeadingLevel.TITLE,children:[new D.TextRun({text:"System Security Plan",font:"Arial"})]}));
-  ch.push(K.P(`${o.org||"[Organization]"} — ${o.system||"[System name]"}`,{size:26,after:60}));
-  ch.push(K.P(`NIST SP 800-171 Rev 2 · CMMC Level 2 · Generated ${fmtDate(today())}`,{size:20,color:"595959",after:120}));
-  ch.push(K.P("Demonstration document for educational and practice purposes only. All organization and system details are fictional.",{size:20,bold:true,color:"9C5700",after:240}));
-  ch.push(K.H("1. System identification",HeadingLevel.HEADING_1));
-  ch.push(K.kv([["Organization",o.org||""],["System / enclave",o.system||""],["CAGE / UEI",[o.cage,o.uei].filter(Boolean).join(" / ")],["System owner",o.sysOwner||""],["Information security officer",o.isso||o.iso||""],["Target CMMC level",o.targetLevel||""],["SPRS score (DoD Assessment Methodology)",`${sc.score} / 110`],["Requirements MET",`${sc.met} / 110`],["SP 800-171A objectives met",`${ot.met} / ${ot.total}`]]));
-  ch.push(K.H("2. System description and assessment boundary",HeadingLevel.HEADING_1)); ch.push(...K.paras(o.scope||"[Describe the system, its purpose, the CUI it processes, and the assessment boundary.]"));
-  ch.push(K.H("3. Environment of operation",HeadingLevel.HEADING_1)); ch.push(...K.paras(o.env||"[Describe locations, cloud services, networks, and users.]"));
-  ch.push(K.H("4. Interconnections and external service providers",HeadingLevel.HEADING_1)); ch.push(...K.paras(o.connections||"[List connections to other systems and ESPs/CSPs, including FedRAMP status.]"));
-  ch.push(K.H("5. Asset inventory summary",HeadingLevel.HEADING_1));
-  ch.push(K.table([4680,1560,3120],ASSET_CATS.filter(c=>c.k).map(c=>[c.label,String(cnt(c.k)),c.k==="oos"?"Not in assessment scope":"In assessment scope"]).concat(cnt("")?[["Not yet categorized",String(cnt("")),"Review required"]]:[]),["CMMC asset category","Active assets","Treatment"]));
-  const inScope=assets.filter(a=>a.category&&a.category!=="oos").sort((a,b)=>(a.category+a.name).localeCompare(b.category+b.name));
-  if(inScope.length){ ch.push(K.P("In-scope assets",{bold:true,before:200,after:80,keepNext:true})); ch.push(K.table([2300,1600,1900,1700,1860],inScope.map(a=>[a.name||"",a.type||"",CAT_BY_K[a.category]?.label||"",a.location||"",a.os||""]),["Asset","Type","Category","Location","OS / version"],{size:16})); }
-  ch.push(K.H("6. Security requirement implementation",HeadingLevel.HEADING_1));
-  Object.entries(FAMILIES).forEach(([fk,f])=>{
-    ch.push(K.H(`${f.n} ${f.name} (${fk})`,HeadingLevel.HEADING_2));
-    CONTROLS.filter(c=>c.fam===fk).forEach(c=>{
-      const r=rec("controls",c.id); const os=objSummary(c.id);
-      ch.push(K.H(`${c.id} ${c.title} (${c.cmmc})`,HeadingLevel.HEADING_3));
-      ch.push(K.P(c.text,{italic:true,size:20,after:100}));
-      ch.push(K.table([2340,2340,2340,2340],[[STATUS_BY_K[ctrlStatus(c.id)].label+(r.partialCredit?" (partial credit)":""),r.responsibility||"Organization",r.owner||"",`${os.met+os.na} / ${os.total}${os.notMet?` (${os.notMet} not met)`:""}`]],["Status","Responsibility","Owner","800-171A objectives met"]));
-      ch.push(K.P("Implementation",{bold:true,size:20,before:120,after:40,keepNext:true}));
-      ch.push(...K.paras(r.impl||"[Not documented]",{size:20}));
-      if(r.implementer) ch.push(K.P([K.run("Implemented by: ",{bold:true,size:20}),K.run(r.implementer,{size:20})]));
-      if(r.odp) ch.push(K.P([K.run("Organization-defined parameters: ",{bold:true,size:20}),K.run(r.odp,{size:20})]));
-      const nm=(NIST_171A[c.id]?.o||[]).filter(([k])=>(r.obj||{})[k||"_"]?.st==="not_met");
-      if(nm.length){ ch.push(K.P("Objectives not met",{bold:true,size:20,before:80,after:40,keepNext:true})); ch.push(K.table([1500,4700,3160],nm.map(([k,t])=>[objLabel(c.id,k),capFirst(t),(r.obj||{})[k||"_"]?.n||""]),["Objective","Determine if","Note"],{size:16})); }
-      if((r.evidence||[]).length){ ch.push(K.P("Evidence",{bold:true,size:20,before:80,after:40,keepNext:true})); ch.push(K.table([3400,4460,1500],r.evidence.map(e=>[e.name||"",e.loc||"",e.date||""]),["Evidence","Location","Collected"],{size:16})); }
-    });
-  });
-  ch.push(K.H("7. Plan of action summary",HeadingLevel.HEADING_1));
-  const pl=Object.values(S.poam).filter(p=>p.status!=="Closed").sort((a,b)=>(a.num||0)-(b.num||0));
-  ch.push(pl.length?K.table([700,1300,4160,1800,1400],pl.map(p=>[String(p.num||""),p.ctrl||"",p.weakness||"",p.due||"",p.status||""]),["#","Req.","Weakness","Scheduled completion","Status"],{size:16}):K.P("No open POA&M items."));
-  ch.push(K.H("8. Approval",HeadingLevel.HEADING_1));
-  ch.push(K.table([3800,3400,2160],[["","",""],["","",""]],["Name / title","Signature","Date"]));
-  return new Document({creator:o.org||"GRC Workspace",title:`System Security Plan — ${o.system||""}`,styles:docStyles(),
-    sections:[{properties:{page:{size:{width:12240,height:15840},margin:{top:1440,right:1440,bottom:1440,left:1440}}},...headerFooter(D,`DEMO — educational/practice use only · Fictional data · ${o.org||""} — System Security Plan`),children:ch}]});
-}
 async function buildPOAMDoc(){
   const D=await loadDocx(); const {Document,HeadingLevel,PageOrientation}=D; const K=docxKit(D);
   const o=settings(); const sc=computeScore(); const dl=poamDeadline();
@@ -349,15 +307,15 @@ document.addEventListener("click", async e=>{
     case "asset-cat": UIX.asset.cat = (UIX.asset.cat===a.dataset.cat && a.dataset.cat!=="all") ? "all" : a.dataset.cat; return render();
     case "asset-save": { const f=readForm($("#asform")); if(!f.name){ toast("Name the asset"); return; } const prev=id?rec("assets",id):{}; const msg=!id?"created":(prev.category!==f.category?`category → ${CAT_BY_K[f.category]?.label}`:"updated"); if(await save("assets",id||uid(),{...prev,...f},msg)){ drawerDirty=false; toast("Asset saved"); closeDrawer(true);} return; }
     case "asset-del": if(await confirmBox("Delete asset?","Consider marking it Retired instead to keep the record.","Delete",true)){ await del("assets",id); closeDrawer(true);} return;
-    case "asset-export": return offerFile(`asset_inventory_${today()}.csv`, toCSV([["Name","Type","CMMC category","Status","Owner","Location","Environment","Hostname","IP","OS / version","Serial / tag","Baseline","FIPS crypto","CMVP cert","Provider","Last verified","Related requirements","Notes"],...Object.values(S.assets).map(x=>[x.name,x.type,CAT_BY_K[x.category||""].label,x.status,x.owner,x.location,x.environment,x.hostname,x.ip,x.os,x.serial,x.baseline,x.fips,x.fipsCert,x.provider,x.reviewed,x.ctrls||[],x.notes])]));
+    case "asset-export": return offerFile(`asset_inventory_${today()}.csv`, toCSV([["Name","Type","Manufacturer / vendor","Prohibited product flag","CMMC category","Status","Owner","Location","Environment","Hostname","IP","OS / version","Serial / tag","Baseline","FIPS crypto","CMVP cert","Provider","Last verified","Related requirements","Notes"],...Object.values(S.assets).map(x=>[x.name,x.type,x.vendor,prohibitedRules(x).map(r=>`FAR 52.240-91 (${r.short})`).join("; "),CAT_BY_K[x.category||""].label,x.status,x.owner,x.location,x.environment,x.hostname,x.ip,x.os,x.serial,x.baseline,x.fips,x.fipsCert,x.provider,x.reviewed,x.ctrls||[],x.notes])]));
     case "asset-import": {
-      const res=await modal(`<h3>Import assets from CSV</h3><p class="muted small">First row must be headers. Recognized columns: name, type, category, status, owner, location, environment, hostname, ip, os, serial, provider, notes. Category text such as "CUI", "Security Protection", "CRMA", "Specialized", or "Out of scope" is mapped automatically.</p><input type="file" id="acsvf" accept=".csv,text/csv"><p class="muted small" style="margin:10px 0 4px">…or paste CSV:</p><textarea id="acsvt" style="min-height:140px;font-family:var(--mono);font-size:11.5px" placeholder="name,type,category,owner,location&#10;FS01,Server,CUI,IT,HQ server room"></textarea>`,
+      const res=await modal(`<h3>Import assets from CSV</h3><p class="muted small">First row must be headers. Recognized columns: name, type, vendor (or manufacturer), category, status, owner, location, environment, hostname, ip, os, serial, provider, notes. Category text such as "CUI", "Security Protection", "CRMA", "Specialized", or "Out of scope" is mapped automatically.</p><input type="file" id="acsvf" accept=".csv,text/csv"><p class="muted small" style="margin:10px 0 4px">…or paste CSV:</p><textarea id="acsvt" style="min-height:140px;font-family:var(--mono);font-size:11.5px" placeholder="name,type,category,owner,location&#10;FS01,Server,CUI,IT,HQ server room"></textarea>`,
         [{label:"Cancel",value:null},{label:"Import",pri:true,value:async m=>{ const fl=$("#acsvf",m).files[0]; return fl?await fl.text():$("#acsvt",m).value; }}]);
       const text=await res; if(!text) return;
       const rows=csvObjects(text,ASSET_ALIASES); if(!rows||!rows.length){ toast("No rows recognized — check the header row"); return; }
       const ok=await confirmBox("Import assets?",`${rows.length} asset(s) will be added.`,"Import"); if(!ok) return;
       let n=0; for(const r of rows){ if(!r.name) continue; const t=ASSET_TYPES.find(x=>x.toLowerCase().startsWith(String(r.type||"").toLowerCase().slice(0,5)))||(r.type?"Other":"Other");
-        await save("assets",uid(),{name:r.name,type:t,category:mapCategory(r.category),status:["Active","Planned","Retired"].find(s=>s.toLowerCase()===String(r.status||"").toLowerCase())||"Active",owner:r.owner||"",location:r.location||"",environment:r.environment||"",hostname:r.hostname||"",ip:r.ip||"",os:r.os||"",serial:r.serial||"",provider:r.provider||"",notes:r.notes||"",reviewed:today()},"imported"); n++; if(n%25===0) toast(`Imported ${n}/${rows.length}…`); }
+        await save("assets",uid(),{name:r.name,type:t,category:mapCategory(r.category),status:["Active","Planned","Retired"].find(s=>s.toLowerCase()===String(r.status||"").toLowerCase())||"Active",owner:r.owner||"",location:r.location||"",environment:r.environment||"",hostname:r.hostname||"",ip:r.ip||"",os:r.os||"",serial:r.serial||"",provider:r.provider||"",vendor:r.vendor||"",notes:r.notes||"",reviewed:today()},"imported"); n++; if(n%25===0) toast(`Imported ${n}/${rows.length}…`); }
       toast(`Imported ${n} assets`); return; }
     /* access reviews */
     case "rev-new": return openReview(null);

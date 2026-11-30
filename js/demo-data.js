@@ -46,7 +46,37 @@ async function loadDemoData(){
     reviewMonths:12, conditionalDate:rel(-30), assessDate:rel(75),
     scope:"The CUI Enclave supports engineering work on export-controlled drawings for DoD subcontracts. It includes 25 engineering workstations and laptops, one file server, a backup appliance, and Microsoft 365 GCC High.\nCUI handled: CTI and export-controlled technical data received from prime contractors.",
     env:"Headquarters engineering secure room (badge-controlled), approved telework locations, and Microsoft 365 GCC High. The enclave network is a separate VLAN behind a dedicated firewall.",
-    connections:"Microsoft 365 GCC High (FedRAMP High) — email, Teams, SharePoint, Entra ID, Intune, Defender, Sentinel.\nPrime contractor secure file portal (outbound HTTPS only).\nNo other interconnections."};
+    connections:"No other interconnections.",
+    address:"100 Example Parkway, Suite 200, Houston, TX 77002 (fictional)",
+    dataflow:"CUI arrives from the prime contractor's secure file portal over HTTPS and is saved to the Engineering SharePoint site in Microsoft 365 GCC High. Engineers sync working copies to FIPS-encrypted enclave laptops and the ENC-FS01 file server for CAD work. Finished deliverables go back to the prime through the same portal. CUI is never emailed outside the GCC High tenant and never leaves the enclave on removable media.",
+    diagrams:"Network diagram ND-01 v3 and CUI data flow diagram DF-01 v2, both dated last quarter and kept in the SSP folder in SharePoint GCC High (fictional).",
+    sspVersion:"2.1", sspApproved:rel(-60), approver:"Director of IT (senior official)",
+    sprsPosted:rel(-30), sprsType:"CMMC Level 2 self-assessment", cmmcStatus:"Conditional Level 2 (Self)", cmmcDate:rel(-30), affirmDate:rel(-30), affirmBy:"Director of IT",
+    macCert:"Yes", macExpires:rel(45), macHolder:"Information Security Analyst",
+    tables:{
+      contacts:[{role:"System owner",name:"Dana Whitfield (fictional)",title:"Director of IT",email:"dwhitfield@northwind.example",phone:"555-0100",resp:"Accountable for the enclave; approves the SSP and accepts risk"},
+        {role:"Information system security officer",name:"Sam Ortiz (fictional)",title:"Information Security Analyst",email:"sortiz@northwind.example",phone:"555-0101",resp:"Maintains the SSP and POA&M; coordinates assessments"},
+        {role:"System administrator",name:"Lee Park (fictional)",title:"Systems Administrator",email:"lpark@northwind.example",phone:"555-0102",resp:"Implements and maintains technical controls"},
+        {role:"Incident response lead",name:"Sam Ortiz (fictional)",title:"Information Security Analyst",email:"sortiz@northwind.example",phone:"555-0101",resp:"Leads incident handling and 72-hour DoD reporting"},
+        {role:"HR / personnel security",name:"Riley Chen (fictional)",title:"HR Manager",email:"rchen@northwind.example",phone:"555-0103",resp:"Screening, onboarding, and offboarding"},
+        {role:"Facilities / physical security",name:"Jordan Ellis (fictional)",title:"Facilities Manager",email:"jellis@northwind.example",phone:"555-0104",resp:"Badge access and visitor management"}],
+      cui:[{category:"Controlled Technical Information",example:"Engineering drawings and models",source:"Prime contractor portal",stored:"SharePoint GCC High; ENC-FS01",access:"ENC-Users (engineering)"},
+        {category:"Export Controlled (ITAR)",example:"Technical data packages",source:"Prime contractor portal",stored:"SharePoint GCC High (ITAR site)",access:"U.S. persons in ENC-ITAR group"}],
+      locations:[{name:"Headquarters",address:"100 Example Parkway, Houston, TX (fictional)",purpose:"Offices and engineering secure room",cui:"Yes"},
+        {name:"Approved telework",address:"Employee homes (approved list)",purpose:"Remote engineering on enclave laptops",cui:"Yes"}],
+      cloud:[{service:"Microsoft 365 GCC High",provider:"Microsoft",use:"Email, Teams, SharePoint, Entra ID, Intune, Defender, Sentinel",fedramp:"FedRAMP High",cui:"Yes"},
+        {service:"Security awareness training platform",provider:"Example LMS Inc. (fictional)",use:"Training and phishing simulations",fedramp:"Not FedRAMP",cui:"No"}],
+      esps:[{provider:"Bayou Managed Services (fictional)",services:"After-hours monitoring of Sentinel alerts",reqs:"3.3.5, 3.6.1, 3.14.6 (shared)",srm:"SRM-Bayou v1.2 in the SSP folder"}],
+      conns:[{system:"Prime contractor secure file portal",owner:"Prime contractor",type:"Outbound HTTPS, browser only",data:"CUI drawings and deliverables",agreement:"Subcontract terms; no ISA required"}],
+      revisions:[{version:"1.0",date:rel(-420),author:"Sam Ortiz",changes:"Initial SSP"},{version:"2.0",date:rel(-240),author:"Sam Ortiz",changes:"Moved to Microsoft 365 GCC High; new enclave boundary"},{version:"2.1",date:rel(-60),author:"Sam Ortiz",changes:"Annual review; added Bayou MSSP and updated diagrams"}],
+      systems:[{name:"CUI Enclave",handles:"FCI and CUI",status:"Conditional Level 2 (Self)",date:rel(-30),uid:"L2-DEMO-0001 (fictional)"},
+        {name:"Corporate network",handles:"FCI only",status:"Final Level 1 (Self)",date:rel(-200),uid:"L1-DEMO-0002 (fictional)"}],
+      contracts:[{number:"NW-DEMO-0042 (fictional, awarded 2025)",customer:"Prime: Gulf Aerospace Systems (fictional)",role:"Subcontractor",clauses:"7012, 7019, 7020, 7021, 52.204-21, 52.204-23, 52.204-25, 52.204-27",level:"Level 2 (Self)",systems:"CUI Enclave",cui:"Yes"},
+        {number:"Solicitation NW-DEMO-0057 (fictional)",customer:"Prime: Lone Star Defense (fictional)",role:"Subcontractor",clauses:"7012, 7021, 7025, 52.240-91, 52.240-93",level:"Level 2 (C3PAO)",systems:"CUI Enclave",cui:"Yes"},
+        {number:"NW-DEMO-0101 (fictional)",customer:"Prime: Gulf Aerospace Systems (fictional)",role:"Subcontractor",clauses:"7021, 52.240-91, 52.240-93",level:"Level 1 (Self)",systems:"Corporate network",cui:"No"}],
+      subs:[{name:"Precision Machining Co. (fictional)",contract:"NW-DEMO-0042",cui:"Yes",flowdown:"Yes",cmmc:"Final Level 2 (Self)",sprs:rel(-100)},
+        {name:"Gulf Coast Plating (fictional)",contract:"NW-DEMO-0042",cui:"No",flowdown:"N/A",cmmc:"Final Level 1 (Self)",sprs:rel(-150)}]
+    }};
 
   const failingObjs = {"3.1.21":["b"],"3.3.4":null,"3.4.9":null,"3.8.6":null,"3.10.6":["b","d"],"3.13.11":null,"3.13.13":null};
   CONTROLS.forEach((c,i)=>{
@@ -110,7 +140,8 @@ async function loadDemoData(){
   ];
   assets.forEach(([name,type,category,environment,provider,ip,os,fips],i)=>{
     const status = name.startsWith("FS-OLD")?"Retired":name.startsWith("LT-ENG-09")?"Planned":"Active";
-    S.assets["demo-asset-"+(i+1)]={name,type,category,status,environment,provider,ip,os,fips,
+    const vendor = /Microsoft|M365|Entra|Defender|Sentinel/.test(name+provider)?"Microsoft":name.startsWith("FW-")?"Fortinet":["Server","Workstation","Laptop"].includes(type)?"Dell":"";
+    S.assets["demo-asset-"+(i+1)]={name,type,vendor,category,status,environment,provider,ip,os,fips,
       owner:["cui","specialized"].includes(category)?"Engineering Manager":"IT Manager", location:environment==="Cloud"?"Azure Government":environment==="Remote / telework"?"Telework":"HQ",
       hostname: /^[A-Z]/.test(name)&&!name.includes(" ")?name.toLowerCase()+".northwind.example":"",
       baseline: ["Server","Workstation","Laptop"].includes(type)?"CIS Benchmark":type.startsWith("Firewall")?"Vendor hardening guide":"",
@@ -140,6 +171,10 @@ async function loadDemoData(){
   const olderUnmet=["3.5.3","3.11.2","3.1.12","3.4.8","3.3.5","3.14.6","3.12.3"];
   const oldRec=id=>olderUnmet.includes(id)?{status:"not_implemented"}:S.controls[id];
   const oldScore=computeScore(oldRec); const curScore=computeScore(); const curObj=objTotals();
+  S.settings.org.sprsPostedScore=curScore.score;
+  S.assets["demo-asset-nvr"]={name:"LOBBY-NVR-01 (lobby camera recorder)",type:"OT / IoT / test equipment",vendor:"Hikvision",category:"oos",status:"Active",environment:"On-premises",
+    owner:"Facilities Manager",location:"HQ lobby",ip:"192.168.50.10",os:"Vendor firmware 4.x",notes:"Found during the annual inventory walk-through. On the facilities VLAN with no route to the enclave. Replacement quoted.",
+    reviewed:rel(-3),ctrls:[],history:[{at:relISO(-3),by:null,msg:"created"}]};
   S.assessments["demo-assess-1"]={name:"FY26 baseline self-assessment",type:"NIST 800-171 DoD Basic (SPRS)",status:"Complete",start:rel(-240),end:rel(-230),assessor:"Information Security Analyst",org:"Internal",scope:"CUI Enclave",result:"Baseline established. Major gaps in MFA, vulnerability scanning, and log correlation.",sprsSubmitted:rel(-228),affirm:"",
     snapshot:{at:relISO(-230),score:oldScore.score,met:oldScore.met,statuses:Object.fromEntries(CONTROLS.map(c=>[c.id,(oldRec(c.id)||{}).status||"not_assessed"]))},
     findings:[{ctrl:"3.5.3",severity:"Not MET",status:"Closed",text:"MFA not enforced for local workstation sign-in."},{ctrl:"3.11.2",severity:"Not MET",status:"Closed",text:"No authenticated vulnerability scanning."}],history:[{at:relISO(-230),by:null,msg:"created"}]};
@@ -185,6 +220,7 @@ async function loadDemoData(){
   await sign("policy","demo-pol-AUP",S.policies["demo-pol-AUP"],"Annual review — no changes","Acceptable Use Policy v2.0","I reviewed this policy and it remains accurate and appropriate without changes.",-35);
   await sign("review","demo-rev-1",S.reviews["demo-rev-1"],"Access review completed","Q3 privileged access review — Entra ID · 6 accounts, 1 removal(s)","I reviewed each account listed, and the decisions recorded reflect my determination of the access each person needs.",-45);
   await sign("assessment","demo-assess-2",S.assessments["demo-assess-2"],"Assessment results attested",`FY27 readiness self-assessment — SPRS ${curScore.score}, ${curScore.met}/110 MET, ${curObj.met}/320 objectives`,"I attest that these assessment results and findings are accurate and complete to the best of my knowledge.",-27);
+  seedDemoIncidents();
   S.signoffs.local={items};
   persistLocal();
 }
