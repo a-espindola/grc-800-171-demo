@@ -121,7 +121,7 @@ function sspModel(){
       if(r.implementer) B.push({t:"kvline",k:"Implemented by: ",v:r.implementer});
       if(r.odp) B.push({t:"kvline",k:"Organization-defined parameters: ",v:r.odp});
       const nm=(NIST_171A[c.id]?.o||[]).filter(([k])=>(r.obj||{})[k||"_"]?.st==="not_met");
-      if(nm.length){ lbl("Objectives not met"); B.push({t:"table",small:true,w:[1500,4700,3160],head:["Objective","Determine if","Note"],rows:nm.map(([k,t])=>[objLabel(c.id,k),capFirst(t),(r.obj||{})[k||"_"]?.n||""])}); }
+      if(nm.length){ lbl("Objectives not met"); B.push({t:"table",small:true,w:[1500,1100,3600,3160],head:["Objective","Step","Determine if","Note"],rows:nm.map(([k,t])=>[objLabel(c.id,k),OBJ_STEP_BY_K[objStep(c.id,k,t)].label,capFirst(t),(r.obj||{})[k||"_"]?.n||""])}); }
       if((r.evidence||[]).length){ lbl("Evidence"); B.push({t:"table",small:true,w:[3400,4460,1500],head:["Evidence","Location","Collected"],rows:r.evidence.map(e=>[e.name||"",e.loc||"",e.date||""])}); }
     });
   });

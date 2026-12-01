@@ -145,6 +145,54 @@ function objSuggest(sm){
   if(sm.notMet>0) return "partial";
   return null;
 }
+/* ---- Objective steps: Identify / Enforce / Review ----
+   800-171A objectives follow a pattern: some check that something is identified, defined or documented,
+   some check that it is actually enforced, and some check that it is reviewed, monitored or tested.
+   The step is read from the main verb of each "Determine if" statement; OBJ_STEP_OVERRIDE fixes edge cases. */
+const OBJ_STEPS = [
+  {k:"identify", label:"Identify", tip:"Identified, defined, or documented"},
+  {k:"enforce",  label:"Enforce",  tip:"Implemented, limited, or enforced in practice"},
+  {k:"review",   label:"Review",   tip:"Reviewed, monitored, tested, or updated over time"}
+];
+const OBJ_STEP_BY_K = Object.fromEntries(OBJ_STEPS.map(s=>[s.k,s]));
+const STEP_VERBS = {
+  identify: /^(identified|defined|documented|described|specified|established|determined|designated|developed|inventoried)$/,
+  review:   /^(reviewed|monitored|assessed|analy[sz]ed|audited|tested|evaluated|re-?evaluated|updated|scanned|correlated|tracked|inspected)$/
+};
+// "Maintained (reviewed and updated)" style objectives are about upkeep, not enforcement.
+const OBJ_STEP_OVERRIDE = { "3.4.1[b]":"identify", "3.4.1[e]":"identify" };
+function objMainVerb(t){
+  const re=/\b(?:is|are)\s+(?:(?:\w+ly|only|also|not|being)\s+)*([a-z-]+)/gi, ms=[]; let m;
+  while((m=re.exec(t||""))) ms.push({v:m[1].toLowerCase(), i:m.index});
+  if(!ms.length) return "";
+  // Use the last passive verb (the main clause usually comes last: "...users are permitted to execute are defined"),
+  // unless it sits in a trailing "when / if / ..." clause after an earlier verb ("...are enforced when new passwords are created").
+  let main=ms[ms.length-1];
+  const sub=/\b(when|if|unless|while|until|after|before)\b/gi; let s;
+  while((s=sub.exec(t))){ const before=ms.filter(x=>x.i<s.index); if(before.length && main.i>s.index){ main=before[before.length-1]; break; } }
+  return main.v;
+}
+function objStep(id,k,t){
+  const ov=OBJ_STEP_OVERRIDE[objLabel(id,k)]; if(ov) return ov;
+  const v=objMainVerb(t);
+  if(v==="maintained" && /\breview/i.test(t)) return "review";
+  if(STEP_VERBS.review.test(v)) return "review";
+  if(STEP_VERBS.identify.test(v)) return "identify";
+  return "enforce";
+}
+const stepBadge = st => { const s=OBJ_STEP_BY_K[st]; return `<span class="step s-${st}" title="${esc(s.tip)}">${s.label}</span>`; };
+function stepSummary(id, objMap){
+  const m = objMap || rec("controls",id).obj || {}; const out={};
+  OBJ_STEPS.forEach(s=>out[s.k]={total:0,met:0,notMet:0,open:0});
+  (NIST_171A[id]?.o||[]).forEach(([k,t])=>{ const b=out[objStep(id,k,t)], st=m[k||"_"]?.st; b.total++;
+    if(st==="met"||st==="na") b.met++; else if(st==="not_met") b.notMet++; else b.open++; });
+  return out;
+}
+// Gap patterns used by the requirements filter.
+function stepGap(id, objMap){
+  const s=stepSummary(id,objMap), idOk=s.identify.total>0 && s.identify.met===s.identify.total;
+  return { notEnforced: idOk && s.enforce.notMet>0, reviewGap: s.review.notMet>0 };
+}
 function objTotals(){ let met=0,notMet=0,total=0; CONTROLS.forEach(c=>{const s=objSummary(c.id); met+=s.met+s.na; notMet+=s.notMet; total+=s.total;}); return {met,notMet,total,open:total-met-notMet}; }
 function opsLinks(id){
   let h="";
@@ -214,7 +262,7 @@ const VIEWS = {
 };
 let VIEW="dashboard";
 const CREDIT_FOOTER = `<footer class="credit">Created by <a href="https://github.com/a-espindola" rel="noopener noreferrer">Andres Espindola</a> · Built with AI assistance (Claude by Anthropic) · <a href="https://github.com/a-espindola/grc-800-171-demo" rel="noopener noreferrer">Source on GitHub</a> · Demo for educational and practice use only</footer>`;
-const UI = { ctrl:{q:"",fam:"",st:"",lvl:"",pts:"",owner:"",typ:""}, poam:{st:"open"}, pol:{tab:"library"}, risk:{st:""} };
+const UI = { ctrl:{q:"",fam:"",st:"",lvl:"",pts:"",owner:"",typ:"",gap:""}, poam:{st:"open"}, pol:{tab:"library"}, risk:{st:""} };
 
 function navHTML(){
   const openPoam=Object.values(S.poam).filter(p=>p.status!=="Closed").length;
@@ -317,6 +365,7 @@ function filteredControls(){
     if(f.pts && String(c.pts)!==f.pts) return false;
     if(f.typ && NIST_R2[c.id]?.t!==f.typ) return false;
     if(f.owner && (r.owner||"")!==f.owner) return false;
+    if(f.gap){ const g=stepGap(c.id); if(f.gap==="notEnforced" ? !g.notEnforced : !g.reviewGap) return false; }
     if(q){ const hay=(c.id+" "+c.cmmc+" "+c.title+" "+c.text+" "+(r.owner||"")+" "+(r.impl||"")).toLowerCase(); if(!q.split(/\s+/).filter(Boolean).every(t=>hay.includes(t))) return false; }
     return true;
   });
@@ -333,6 +382,7 @@ function vControls(){
     <select id="clvl" data-filter="ctrl.lvl"><option value="">Level 1 + 2</option><option value="l1" ${f.lvl==="l1"?"selected":""}>Level 1 only</option></select>
     <select id="cpts" data-filter="ctrl.pts"><option value="">Any weight</option>${["5","3","1"].map(p=>`<option value="${p}" ${f.pts===p?"selected":""}>${p}-point</option>`).join("")}</select>
     <select id="ctyp" data-filter="ctrl.typ"><option value="">Basic + derived</option><option value="basic" ${f.typ==="basic"?"selected":""}>Basic only</option><option value="derived" ${f.typ==="derived"?"selected":""}>Derived only</option></select>
+    <select id="cgap" data-filter="ctrl.gap" title="Patterns across Identify / Enforce / Review objectives"><option value="">Any objective pattern</option><option value="notEnforced" ${f.gap==="notEnforced"?"selected":""}>Identified, not enforced</option><option value="reviewGap" ${f.gap==="reviewGap"?"selected":""}>Review objective not met</option></select>
     ${owners.length?`<select id="cown" data-filter="ctrl.owner"><option value="">Any owner</option>${owners.map(o=>`<option ${f.owner===o?"selected":""}>${esc(o)}</option>`).join("")}</select>`:""}
     <span class="muted small">${list.length} shown</span>
   </div>
@@ -368,7 +418,7 @@ function openControl(id){
     ${pr?`<div style="margin-top:12px">${formHTML([{k:"partialCredit",label:pr.label+` (reduces deduction to ${pr.pts})`,type:"checkbox",full:true}],r)}</div>`:""}</div>
     <div class="sect" style="margin-top:20px">Assessment objectives — NIST SP 800-171A</div>
     <div id="objhint" class="objhint"></div>
-    <div id="objlist">${(NIST_171A[id]?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return `<div class="obj" data-o="${k||"_"}"><div class="oid mono">${objLabel(id,k)}</div><div class="otx">Determine if ${esc(t)}</div><select data-ok="st">${OBJ_ST.map(([v,l])=>`<option value="${v}" ${(o.st||"")===v?"selected":""}>${l}</option>`).join("")}</select><input type="text" data-ok="n" placeholder="Note / evidence reference" value="${esc(o.n||"")}"></div>`;}).join("")}</div>
+    <div id="objlist">${(NIST_171A[id]?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return `<div class="obj" data-o="${k||"_"}"><div class="oid mono">${objLabel(id,k)}${stepBadge(objStep(id,k,t))}</div><div class="otx">Determine if ${esc(t)}</div><select data-ok="st">${OBJ_ST.map(([v,l])=>`<option value="${v}" ${(o.st||"")===v?"selected":""}>${l}</option>`).join("")}</select><input type="text" data-ok="n" placeholder="Note / evidence reference" value="${esc(o.n||"")}"></div>`;}).join("")}</div>
     <div class="row wr" style="margin-top:6px"><button class="btn sm" data-act="obj-all" data-v="met">Mark all met</button><button class="btn sm ghost" data-act="obj-all" data-v="">Clear</button></div>
     ${NIST_171A[id]?`<details class="disc" style="margin-top:12px"><summary>Potential assessment methods (Examine · Interview · Test)</summary>${[["e","Examine"],["i","Interview"],["t","Test"]].map(([k,l])=>`<p><b>${l}:</b> ${esc((NIST_171A[id][k]||[]).join("; "))}</p>`).join("")}</details>`:""}
     <div class="sect" style="margin-top:20px">Evidence</div>
@@ -389,6 +439,9 @@ function updateObjHint(id){
   const h=$("#objhint"); if(!h) return; const sm=objSummary(id, readObjectives()); const cur=$("#f_status")?.value;
   const sug=objSuggest(sm);
   let html=`<span><b>${sm.met+sm.na}/${sm.total}</b> objectives met${sm.na?` (${sm.na} N/A)`:""}${sm.notMet?` · <b style="color:var(--crit)">${sm.notMet} not met</b>`:""}${sm.open?` · ${sm.open} not assessed`:""}</span>`;
+  const ss=stepSummary(id, readObjectives());
+  html+=`<span class="steproll">${OBJ_STEPS.filter(s=>ss[s.k].total).map(s=>{const b=ss[s.k]; return `${stepBadge(s.k)} <span class="mono" style="${b.notMet?"color:var(--crit);font-weight:600":""}">${b.met}/${b.total}</span>`;}).join(" ")}</span>`;
+  if(stepGap(id, readObjectives()).notEnforced) html+=`<span class="warnline">Identified but not enforced: the Identify objectives are met, but at least one Enforce objective is not.</span>`;
   if(cur==="implemented" && sm.notMet>0) html+=`<span class="warnline">An assessor scores this requirement NOT MET while any objective is not met.</span>`;
   if(sug && sug!==cur) html+=`<button class="btn sm wr" data-act="obj-apply" data-v="${sug}">Set status to ${esc(STATUS_BY_K[sug].label)}</button>`;
   h.innerHTML=html;
@@ -747,8 +800,8 @@ async function runReport(k){
 }
 const exportControls=()=>offerFile(`controls_${today()}.csv`, toCSV([["Requirement","CMMC practice","Family","Requirement type","Title","Requirement text","SPRS points","Objectives met","Level 1","POA&M eligible","Status","Partial credit","Responsibility","Owner","Implemented by","Implementation statement","Parameters","Evidence","Last reviewed","Next review"],
   ...CONTROLS.map(c=>{const r=rec("controls",c.id);return [c.id,c.cmmc,FAMILIES[c.fam].name,NIST_R2[c.id]?.t==="basic"?"Basic":"Derived",c.title,c.text,c.pts,(()=>{const o=objSummary(c.id);return `${o.met+o.na}/${o.total}`;})(),c.l1?"Yes":"",c.poamEligible?"Yes":"No",STATUS_BY_K[ctrlStatus(c.id)].label,r.partialCredit?"Yes":"",r.responsibility||"",r.owner||"",r.implementer||"",r.impl||"",r.odp||"",(r.evidence||[]).map(e=>e.name+(e.loc?" ("+e.loc+")":"")),r.reviewed||"",r.nextReview||""];})]));
-const exportObjectives=()=>offerFile(`800-171A_objectives_${today()}.csv`, toCSV([["Requirement","CMMC practice","Objective","Determine if","Objective status","Note / evidence","Requirement status","Examine","Interview","Test"],
-  ...CONTROLS.flatMap(c=>{const r=rec("controls",c.id), A=NIST_171A[c.id]; return (A?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return [c.id,c.cmmc,objLabel(c.id,k),capFirst(t),(OBJ_ST.find(x=>x[0]===(o.st||""))||[])[1],o.n||"",STATUS_BY_K[ctrlStatus(c.id)].label,(A.e||[]).join("; "),(A.i||[]).join("; "),(A.t||[]).join("; ")];});})]));
+const exportObjectives=()=>offerFile(`800-171A_objectives_${today()}.csv`, toCSV([["Requirement","CMMC practice","Objective","Step","Determine if","Objective status","Note / evidence","Requirement status","Examine","Interview","Test"],
+  ...CONTROLS.flatMap(c=>{const r=rec("controls",c.id), A=NIST_171A[c.id]; return (A?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return [c.id,c.cmmc,objLabel(c.id,k),OBJ_STEP_BY_K[objStep(c.id,k,t)].label,capFirst(t),(OBJ_ST.find(x=>x[0]===(o.st||""))||[])[1],o.n||"",STATUS_BY_K[ctrlStatus(c.id)].label,(A.e||[]).join("; "),(A.i||[]).join("; "),(A.t||[]).join("; ")];});})]));
 const exportPoam=()=>offerFile(`poam_${today()}.csv`, toCSV([["#","Requirement","CMMC practice","Weakness","Remediation plan","Milestones","Owner","Resources","Identified","Scheduled completion","Status","Closed","Source","L2 eligible"],
   ...Object.values(S.poam).sort((a,b)=>(a.num||0)-(b.num||0)).map(p=>{const c=CONTROL_BY_ID[p.ctrl];return [p.num,p.ctrl,c?.cmmc,p.weakness,p.plan,p.milestones,p.owner,p.resources,p.identified,p.due,p.status,p.closed,p.source,c?.poamEligible?"Yes":"No"];})]));
 const exportRisks=()=>offerFile(`risk_register_${today()}.csv`, toCSV([["Risk","Description","Category","Owner","Likelihood","Impact","Inherent score","Treatment","Plan","Residual L","Residual I","Status","Related requirements","Next review"],
