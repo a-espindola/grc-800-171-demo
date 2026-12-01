@@ -54,7 +54,7 @@ You can verify this yourself: open DevTools → **Network**, reload, and click a
 
 ### Reports
 - **System Security Plan (.docx and printable HTML)** built from one shared model, so both formats always match. Ten sections: identification (with DFARS contracts), contacts and roles, CUI handled and data flow, physical locations, user counts from the latest completed access reviews, asset inventory, cloud services with FedRAMP status, external service providers and interconnections, each requirement's implementation, POA&M with SPRS point values and remediation plans, supporting documents pulled from the policy library, and approval with revision history and the next review date.
-- **POA&M (.docx)**: editable Word document generated in the browser.
+- **Executive summary and full report for every report**, each in Word (.docx) or as a printable PDF: System Security Plan, POA&M, SPRS score summary, controls register, assessment objectives worksheet, risk register, cyber incident log, and sign-off register. Summaries are short readouts for leadership (score, readiness, gaps, counts); full reports carry every record. Word and PDF are rendered from the same model, so they always match. The PDF option opens a print view; choose "Save as PDF" in the print dialog.
 - CSV exports: controls, 800-171A objectives worksheet, POA&M, assets, access reviews, evidence requests, risk register, and sign-off register. Plus a full JSON backup and restore.
 
 | | |
@@ -98,6 +98,7 @@ js/incidents.js            Cyber incident log (DFARS 252.204-7012)
 js/ssp.js                  SSP data tables and the SSP export (Word and HTML from one model)
 js/prohibited.js           FAR 52.240-91 prohibited-product screening of the asset inventory
 js/contracts.js            Contract obligations (DFARS 7012 / 7021 / 7025, FAR 52.240-91 / 52.240-93, 32 CFR 170)
+js/reports.js              Reports page: executive summary and full report models, Word and printable (PDF) renderers
 js/demo-data.js            Fictional sample dataset (dates are relative to today)
 js/main.js                 Startup
 lib/docx.iife.js           docx v9.8.1 (MIT), used for Word export

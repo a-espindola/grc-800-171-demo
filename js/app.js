@@ -783,24 +783,7 @@ function vEvidence(){
 }
 
 /* ---------- Reports ---------- */
-function vReports(){
-  const items=[
-    ["ssp-docx","System Security Plan (Word)","Editable SSP: identification, contacts and roles, CUI and data flow, locations, users from access reviews, assets, cloud and provider tables, each requirement's implementation, POA&M with points, supporting documents, approval, and revision history.",".docx"],
-    ["poam-docx","Plan of Action & Milestones (Word)","Landscape POA&M with OMB-style fields: weakness, point of contact, resources, milestones, scheduled completion, source, status.",".docx"],
-    ["ssp","System Security Plan (printable)","The same content as the Word SSP, as one web page you can print or save as PDF.",".html"],
-    ["sprs","SPRS score summary","Score, deductions, and unmet requirements per the DoD Assessment Methodology.",".html"],
-    ["controls","Controls register","All 110 requirements with status, owner, and review dates.",".csv"],
-    ["objectives","Assessment objectives worksheet","All 320 NIST SP 800-171A objectives with status, notes, and examine / interview / test methods.",".csv"],
-    ["poam","POA&M","All POA&M items with milestones and eligibility.",".csv"],
-    ["risks","Risk register",".csv export of all risks.",".csv"],
-    ["incidents","Cyber incident log (DFARS 7012)","Every incident with its 72-hour result, DIBNet report number, DC3 submission, 90-day preservation date, and DoD requests.",".csv"],
-    ["signoffs","Sign-off register","Every sign-off with signer, time, what was signed, and its content fingerprint.",".csv"],
-    ["backup","Full backup","Every record in this workspace, for restore or migration.",".json"]
-  ];
-  return head("Reports & export","Generate assessment-ready artifacts and back up your data.")+
-  `<div class="grid g2">${items.map(([k,t,d,ext])=>`<div class="card"><h3>${t}<span class="sub">${ext}</span></h3><p class="muted small" style="margin-top:-4px">${d}</p><button class="btn" data-act="report" data-k="${k}">Generate</button></div>`).join("")}
-  <div class="card wr"><h3>Restore from backup<span class="sub">.json</span></h3><p class="muted small" style="margin-top:-4px">Imports records from a backup file. Records with the same ID are overwritten.</p><input type="file" id="importf" accept=".json,application/json"></div></div>`;
-}
+/* vReports() lives in js/reports.js */
 function sprsHTML(){
   const sc=computeScore(), R=readiness(), o=settings();
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>SPRS summary</title><style>body{font-family:Arial,sans-serif;margin:30px;font-size:13px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px 8px;text-align:left}th{background:#eee}.big{font-size:40px;font-weight:700}</style></head><body>

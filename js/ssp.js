@@ -144,45 +144,9 @@ function sspModel(){
   return B;
 }
 
-/* ---------- Word renderer ---------- */
-async function buildSSPDoc(){
-  const D=await loadDocx(); const {Document,HeadingLevel}=D; const K=docxKit(D); const o=settings(); const ch=[];
-  sspModel().forEach(b=>{
-    if(b.t==="title") ch.push(new D.Paragraph({heading:HeadingLevel.TITLE,children:[new D.TextRun({text:b.x,font:"Arial"})]}));
-    else if(b.t==="notice") ch.push(K.P(b.x,{size:20,bold:true,color:"9C5700",after:240}));
-    else if(b.t==="h1") ch.push(K.H(b.x,HeadingLevel.HEADING_1));
-    else if(b.t==="h2") ch.push(K.H(b.x,HeadingLevel.HEADING_2));
-    else if(b.t==="h3") ch.push(K.H(b.x,HeadingLevel.HEADING_3));
-    else if(b.t==="label") ch.push(K.P(b.x,{bold:true,size:20,before:140,after:60,keepNext:true}));
-    else if(b.t==="p") ch.push(K.P(b.x,b.o||{}));
-    else if(b.t==="paras") ch.push(...K.paras(b.x,{size:20}));
-    else if(b.t==="kvline") ch.push(K.P([K.run(b.k,{bold:true,size:20}),K.run(b.v,{size:20})]));
-    else if(b.t==="kv") ch.push(K.kv(b.rows));
-    else if(b.t==="table") ch.push(b.rows.length?K.table(b.w,b.rows,b.head,{size:b.small?16:18}):K.P(b.empty||"None recorded.",{italic:true,size:20}));
-  });
-  return new Document({creator:o.org||"GRC Workspace",title:`System Security Plan — ${o.system||""}`,styles:docStyles(),
-    sections:[{properties:{page:{size:{width:12240,height:15840},margin:{top:1440,right:1440,bottom:1440,left:1440}}},...headerFooter(D,`DEMO — educational/practice use only · Fictional data · ${o.org||""} — System Security Plan`),children:ch}]});
-}
-
-/* ---------- HTML renderer (same model) ---------- */
-function sspHTML(){
-  const o=settings(); const br=x=>esc(x).replace(/\n/g,"<br>");
-  const body=sspModel().map(b=>{
-    if(b.t==="title") return `<h1>${esc(b.x)}</h1>`;
-    if(b.t==="notice") return `<p class="notice"><b>DEMO</b> — ${esc(b.x)}</p>`;
-    if(b.t==="h1") return `<h2>${esc(b.x)}</h2>`;
-    if(b.t==="h2") return `<h3>${esc(b.x)}</h3>`;
-    if(b.t==="h3") return `<h4>${esc(b.x)}</h4>`;
-    if(b.t==="label") return `<p class="lbl">${esc(b.x)}</p>`;
-    if(b.t==="p") return `<p style="${b.o?.italic?"font-style:italic;":""}${b.o?.color?`color:#${b.o.color};`:""}${b.o?.size&&b.o.size<20?"font-size:11px;":""}">${br(b.x)}</p>`;
-    if(b.t==="paras") return `<p>${br(b.x)}</p>`;
-    if(b.t==="kvline") return `<p><b>${esc(b.k)}</b>${esc(b.v)}</p>`;
-    if(b.t==="kv") return `<table class="kv">${b.rows.map(([k,v])=>`<tr><th>${esc(k)}</th><td>${br(v)}</td></tr>`).join("")}</table>`;
-    if(b.t==="table") return b.rows.length?`<table${b.small?' class="sm"':""}><tr>${b.head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${b.rows.map(r=>`<tr>${r.map(c=>`<td>${br(c)}</td>`).join("")}</tr>`).join("")}</table>`:`<p><i>${esc(b.empty||"None recorded.")}</i></p>`;
-    return "";
-  }).join("\n");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>System Security Plan — ${esc(o.system||"")}</title><style>body{font-family:Arial,sans-serif;font-size:12px;margin:30px;color:#111;max-width:1000px}table{border-collapse:collapse;width:100%;margin:6px 0 14px}td,th{border:1px solid #bbb;padding:5px 7px;vertical-align:top;text-align:left}th{background:#e6eef8}table.kv th{width:30%}table.sm{font-size:11px}h1{font-size:24px;color:#1f3864;margin-bottom:4px}h2{font-size:16px;margin-top:28px;background:#1c5cab;color:#fff;padding:6px 10px}h3{font-size:14px;color:#1f3864;margin-top:22px}h4{font-size:12.5px;margin:18px 0 4px}.lbl{font-weight:bold;margin:12px 0 4px}.notice{background:#fde9b0;color:#3d2e00;padding:8px 12px;border-radius:6px}@media print{h2{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${body}</body></html>`;
-}
+/* ---------- Renderers: shared with every other report (js/reports.js) ---------- */
+async function buildSSPDoc(){ return modelToDocx(sspModel(),{title:`System Security Plan — ${settings().system||""}`}); }
+function sspHTML(){ return modelToHTML(sspModel(),{title:"System Security Plan"}); }
 
 /* ---------- Dashboard reminders ---------- */
 function sspUpcoming(){ const n=sspNextReview(); return n&&daysUntil(n)<=30 ? [{d:n,t:"SSP annual review due",h:"#org-settings"}] : []; }
