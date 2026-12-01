@@ -113,6 +113,21 @@ function computeScore(getRec = id=>rec("controls",id)){
   });
   return {score, met, unmet, sspMet, counts};
 }
+/* Per-requirement deduction, matching computeScore() exactly, plus what the score can't show:
+   requirements marked met while an objective is Not met ("at risk"), and requirements still pending. */
+function ctrlDeduction(c, r = rec("controls",c.id)){
+  const st=r.status||"not_assessed", o=objSummary(c.id, r.obj||{});
+  if(c.id==="3.12.4") return isMet(st) ? {d:0,kind:"met",label:"—",note:""} : {d:0,kind:"ssp",label:"SSP required",note:"No point value. An assessment can't proceed without an SSP."};
+  if(isMet(st)){
+    if(o.notMet>0) return {d:0,kind:"risk",risk:c.pts,label:`−${c.pts} at risk`,note:`${o.notMet} objective${o.notMet>1?"s":""} not met. An assessor would score this NOT MET.`};
+    return {d:0,kind:"met",label:"0",note:""};
+  }
+  let d=c.pts, partial=false;
+  if(PARTIAL_RULES[c.id] && r.partialCredit && st!=="not_assessed"){ d=PARTIAL_RULES[c.id].pts; partial=true; }
+  if(st==="not_assessed") return {d,kind:"pending",label:"Pending",note:`${o.open&&o.total?`${o.open} of ${o.total} objectives open · `:""}counted as −${d}`};
+  return {d,kind:"deduct",label:`−${d}`,note:partial?"Partial credit":""};
+}
+const dedCell = x => `<span class="ded ded-${x.kind}">${esc(x.label)}</span>${x.note?`<div class="dednote">${esc(x.note)}</div>`:""}`;
 function openPoamFor(id){ return Object.values(S.poam).filter(p=>p.ctrl===id && p.status!=="Closed"); }
 function readiness(){
   const sc=computeScore(); const reasons=[]; const checks=[];
@@ -360,7 +375,8 @@ function filteredControls(){
   return CONTROLS.filter(c=>{
     const r=rec("controls",c.id), st=ctrlStatus(c.id);
     if(f.fam && c.fam!==f.fam) return false;
-    if(f.st && (f.st==="unmet" ? isMet(st) : st!==f.st)) return false;
+    if(f.st==="at_risk"){ if(ctrlDeduction(c,r).kind!=="risk") return false; }
+    else if(f.st && (f.st==="unmet" ? isMet(st) : st!==f.st)) return false;
     if(f.lvl==="l1" && !c.l1) return false;
     if(f.pts && String(c.pts)!==f.pts) return false;
     if(f.typ && NIST_R2[c.id]?.t!==f.typ) return false;
@@ -370,6 +386,16 @@ function filteredControls(){
     return true;
   });
 }
+function dedFooter(list){
+  const sum=a=>a.reduce((n,c)=>{const x=ctrlDeduction(c); n.d+=x.d; if(x.kind==="risk") n.risk+=x.risk; if(x.kind==="pending") n.pend++; return n;},{d:0,risk:0,pend:0});
+  const shown=sum(list), all=sum(CONTROLS), sc=computeScore();
+  return `<tfoot><tr><td colspan="10" class="dedfoot">
+    ${list.length<CONTROLS.length?`<span>Shown (${list.length}): <b class="mono">−${shown.d}</b></span>`:""}
+    <span>All 110: <b class="mono">−${all.d}</b> → SPRS <b class="mono">${sc.score}</b> / 110</span>
+    ${all.pend?`<span class="muted">${all.pend} pending requirement${all.pend>1?"s are":" is"} counted as not met</span>`:""}
+    ${all.risk?`<span class="warnline">−${all.risk} more at risk where a requirement is marked met but an objective is not</span>`:""}
+  </td></tr></tfoot>`;
+}
 function vControls(){
   const f=UI.ctrl; const owners=[...new Set(Object.values(S.controls).map(r=>r.owner).filter(Boolean))].sort();
   const list=filteredControls();
@@ -378,7 +404,7 @@ function vControls(){
   `<div class="filters">
     <input type="search" id="cq" placeholder="Search ID, title, text, owner…" value="${esc(f.q)}" data-filter="ctrl.q">
     <select id="cfam" data-filter="ctrl.fam"><option value="">All families</option>${Object.entries(FAMILIES).map(([k,v])=>`<option value="${k}" ${f.fam===k?"selected":""}>${k} — ${v.name}</option>`).join("")}</select>
-    <select id="cst" data-filter="ctrl.st"><option value="">All statuses</option><option value="unmet" ${f.st==="unmet"?"selected":""}>Not MET (any)</option>${STATUSES.map(s=>`<option value="${s.k}" ${f.st===s.k?"selected":""}>${s.label}</option>`).join("")}</select>
+    <select id="cst" data-filter="ctrl.st"><option value="">All statuses</option><option value="unmet" ${f.st==="unmet"?"selected":""}>Not MET (any)</option><option value="at_risk" ${f.st==="at_risk"?"selected":""}>Marked met, objective not met</option>${STATUSES.map(s=>`<option value="${s.k}" ${f.st===s.k?"selected":""}>${s.label}</option>`).join("")}</select>
     <select id="clvl" data-filter="ctrl.lvl"><option value="">Level 1 + 2</option><option value="l1" ${f.lvl==="l1"?"selected":""}>Level 1 only</option></select>
     <select id="cpts" data-filter="ctrl.pts"><option value="">Any weight</option>${["5","3","1"].map(p=>`<option value="${p}" ${f.pts===p?"selected":""}>${p}-point</option>`).join("")}</select>
     <select id="ctyp" data-filter="ctrl.typ"><option value="">Basic + derived</option><option value="basic" ${f.typ==="basic"?"selected":""}>Basic only</option><option value="derived" ${f.typ==="derived"?"selected":""}>Derived only</option></select>
@@ -386,10 +412,10 @@ function vControls(){
     ${owners.length?`<select id="cown" data-filter="ctrl.owner"><option value="">Any owner</option>${owners.map(o=>`<option ${f.owner===o?"selected":""}>${esc(o)}</option>`).join("")}</select>`:""}
     <span class="muted small">${list.length} shown</span>
   </div>
-  <div class="tbl"><table><thead><tr><th>Requirement</th><th>Practice</th><th style="width:40%">Title</th><th>Pts</th><th>Status</th><th>Objectives</th><th>Owner</th><th>Evidence</th><th>Next review</th></tr></thead><tbody>
+  <div class="tbl"><table><thead><tr><th>Requirement</th><th>Practice</th><th style="width:40%">Title</th><th title="SPRS weight under the DoD Assessment Methodology">Possible</th><th title="Points subtracted from 110 for this requirement">Deduction</th><th>Status</th><th>Objectives</th><th>Owner</th><th>Evidence</th><th>Next review</th></tr></thead><tbody>
   ${list.map(c=>{const r=rec("controls",c.id); const nr=r.nextReview; const od=nr&&daysUntil(nr)<0;
-    return `<tr class="click" data-act="open-ctrl" data-id="${c.id}"><td class="mono">${c.id}</td><td class="mono muted">${c.cmmc}${c.l1?' <span class="tag acc">L1</span>':""}</td><td>${esc(c.title)}<div class="muted small" style="margin-top:2px">${esc(c.text.length>110?c.text.slice(0,110)+"…":c.text)}</div></td><td class="mono">${c.pts||"—"}</td><td>${pill(ctrlStatus(c.id))}</td><td class="small mono">${(()=>{const o=objSummary(c.id); return `<span style="${o.notMet?"color:var(--crit);font-weight:600":""}">${o.met+o.na}/${o.total}</span>`;})()}</td><td>${esc(r.owner||"")}</td><td>${(r.evidence||[]).length||""}</td><td class="small" style="${od?"color:var(--crit);font-weight:600":""}">${nr?fmtDate(nr):""}</td></tr>`;}).join("")||`<tr><td colspan="9" class="empty">No requirements match these filters.</td></tr>`}
-  </tbody></table></div>`;
+    return `<tr class="click" data-act="open-ctrl" data-id="${c.id}"><td class="mono">${c.id}</td><td class="mono muted">${c.cmmc}${c.l1?' <span class="tag acc">L1</span>':""}</td><td>${esc(c.title)}<div class="muted small" style="margin-top:2px">${esc(c.text.length>110?c.text.slice(0,110)+"…":c.text)}</div></td><td class="mono">${c.pts||"—"}</td><td class="dedcell">${dedCell(ctrlDeduction(c,r))}</td><td>${pill(ctrlStatus(c.id))}</td><td class="small mono">${(()=>{const o=objSummary(c.id); return `<span style="${o.notMet?"color:var(--crit);font-weight:600":""}">${o.met+o.na}/${o.total}</span>`;})()}</td><td>${esc(r.owner||"")}</td><td>${(r.evidence||[]).length||""}</td><td class="small" style="${od?"color:var(--crit);font-weight:600":""}">${nr?fmtDate(nr):""}</td></tr>`;}).join("")||`<tr><td colspan="10" class="empty">No requirements match these filters.</td></tr>`}
+  </tbody>${dedFooter(list)}</table></div>`;
 }
 const CTRL_SPEC = [
   {k:"status",label:"Implementation status",type:"select",options:STATUSES.map(s=>[s.k,s.label])},
@@ -782,7 +808,8 @@ function sprsHTML(){
   <div class="big">${sc.score} / 110</div><p>${sc.met} of 110 requirements MET. CMMC Level 2: <b>${esc(R.verdict)}</b>.</p>
   <ul>${R.checks.map(c=>`<li>${c.ok?"✔":"✘"} ${esc(c.t)} — ${esc(c.d)}</li>`).join("")}</ul>
   <h2>Unmet requirements</h2><table><tr><th>Req.</th><th>Practice</th><th>Title</th><th>Status</th><th>Deduction</th><th>POA&M eligible</th><th>POA&M</th></tr>
-  ${sc.unmet.map(u=>`<tr><td>${u.c.id}</td><td>${u.c.cmmc}</td><td>${esc(u.c.title)}</td><td>${STATUS_BY_K[ctrlStatus(u.c.id)].label}</td><td>${u.d?"−"+u.d:"—"}</td><td>${u.c.poamEligible?"Yes":"No"}</td><td>${openPoamFor(u.c.id).map(p=>"#"+p.num).join(", ")}</td></tr>`).join("")}</table></body></html>`;
+  ${sc.unmet.map(u=>`<tr><td>${u.c.id}</td><td>${u.c.cmmc}</td><td>${esc(u.c.title)}</td><td>${STATUS_BY_K[ctrlStatus(u.c.id)].label}</td><td>${u.d?"−"+u.d:"—"}</td><td>${u.c.poamEligible?"Yes":"No"}</td><td>${openPoamFor(u.c.id).map(p=>"#"+p.num).join(", ")}</td></tr>`).join("")}</table>
+  ${(()=>{const ar=CONTROLS.map(c=>({c,x:ctrlDeduction(c)})).filter(o=>o.x.kind==="risk"); return ar.length?`<h2>At risk: marked met with objectives not met</h2><p>These count as MET in the score above, but an assessor would score them NOT MET. Potential additional deduction: −${ar.reduce((n,o)=>n+o.x.risk,0)}.</p><table><tr><th>Req.</th><th>Practice</th><th>Title</th><th>At risk</th><th>Objectives not met</th></tr>${ar.map(o=>`<tr><td>${o.c.id}</td><td>${o.c.cmmc}</td><td>${esc(o.c.title)}</td><td>−${o.x.risk}</td><td>${(NIST_171A[o.c.id]?.o||[]).filter(([k])=>(rec("controls",o.c.id).obj||{})[k||"_"]?.st==="not_met").map(([k])=>objLabel(o.c.id,k)).join(", ")}</td></tr>`).join("")}</table>`:"";})()}</body></html>`;
 }
 async function runReport(k){
   const o=settings(); const base=(o.system||o.org||"grc").replace(/[^\w-]+/g,"_").slice(0,40);
@@ -798,8 +825,8 @@ async function runReport(k){
   if(k==="incidents") return exportIncidents();
   if(k==="backup") return offerFile(`grc_backup_${today()}.json`, JSON.stringify({app:"grc-800-171",version:1,exported:new Date().toISOString(),data:S},null,1));
 }
-const exportControls=()=>offerFile(`controls_${today()}.csv`, toCSV([["Requirement","CMMC practice","Family","Requirement type","Title","Requirement text","SPRS points","Objectives met","Level 1","POA&M eligible","Status","Partial credit","Responsibility","Owner","Implemented by","Implementation statement","Parameters","Evidence","Last reviewed","Next review"],
-  ...CONTROLS.map(c=>{const r=rec("controls",c.id);return [c.id,c.cmmc,FAMILIES[c.fam].name,NIST_R2[c.id]?.t==="basic"?"Basic":"Derived",c.title,c.text,c.pts,(()=>{const o=objSummary(c.id);return `${o.met+o.na}/${o.total}`;})(),c.l1?"Yes":"",c.poamEligible?"Yes":"No",STATUS_BY_K[ctrlStatus(c.id)].label,r.partialCredit?"Yes":"",r.responsibility||"",r.owner||"",r.implementer||"",r.impl||"",r.odp||"",(r.evidence||[]).map(e=>e.name+(e.loc?" ("+e.loc+")":"")),r.reviewed||"",r.nextReview||""];})]));
+const exportControls=()=>offerFile(`controls_${today()}.csv`, toCSV([["Requirement","CMMC practice","Family","Requirement type","Title","Requirement text","SPRS points (possible)","Deduction","Deduction note","Objectives met","Level 1","POA&M eligible","Status","Partial credit","Responsibility","Owner","Implemented by","Implementation statement","Parameters","Evidence","Last reviewed","Next review"],
+  ...CONTROLS.map(c=>{const r=rec("controls",c.id);return [c.id,c.cmmc,FAMILIES[c.fam].name,NIST_R2[c.id]?.t==="basic"?"Basic":"Derived",c.title,c.text,c.pts,(()=>{const x=ctrlDeduction(c,r); return x.kind==="pending"||x.kind==="ssp"?x.label:(x.d?-x.d:0);})(),ctrlDeduction(c,r).note,(()=>{const o=objSummary(c.id);return `${o.met+o.na}/${o.total}`;})(),c.l1?"Yes":"",c.poamEligible?"Yes":"No",STATUS_BY_K[ctrlStatus(c.id)].label,r.partialCredit?"Yes":"",r.responsibility||"",r.owner||"",r.implementer||"",r.impl||"",r.odp||"",(r.evidence||[]).map(e=>e.name+(e.loc?" ("+e.loc+")":"")),r.reviewed||"",r.nextReview||""];})]));
 const exportObjectives=()=>offerFile(`800-171A_objectives_${today()}.csv`, toCSV([["Requirement","CMMC practice","Objective","Step","Determine if","Objective status","Note / evidence","Requirement status","Examine","Interview","Test"],
   ...CONTROLS.flatMap(c=>{const r=rec("controls",c.id), A=NIST_171A[c.id]; return (A?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return [c.id,c.cmmc,objLabel(c.id,k),OBJ_STEP_BY_K[objStep(c.id,k,t)].label,capFirst(t),(OBJ_ST.find(x=>x[0]===(o.st||""))||[])[1],o.n||"",STATUS_BY_K[ctrlStatus(c.id)].label,(A.e||[]).join("; "),(A.i||[]).join("; "),(A.t||[]).join("; ")];});})]));
 const exportPoam=()=>offerFile(`poam_${today()}.csv`, toCSV([["#","Requirement","CMMC practice","Weakness","Remediation plan","Milestones","Owner","Resources","Identified","Scheduled completion","Status","Closed","Source","L2 eligible"],
