@@ -115,7 +115,7 @@ async function loadDemoData(){
     ["3.5.3","MFA was not enforced for local workstation sign-in (found in FY26 baseline).","Deploy FIDO2 keys and Windows Hello for Business; enforce Conditional Access.",`${rel(-120)} — keys deployed\n${rel(-70)} — enforcement on`,"IT Manager","$2,400 for FIDO2 keys",rel(-60),"Closed"]
   ];
   poams.forEach(([ctrl,weakness,plan,milestones,owner,resources,due,status],i)=>{
-    S.poam["demo-poam-"+(i+1)]={num:i+1,ctrl,weakness,plan,milestones,owner,resources,identified:i<7?rel(-31):rel(-230),due,status,source:i<7?"Self-assessment":"Self-assessment",
+    S.poam["demo-poam-"+(i+1)]={num:i+1,ctrl,weakness,plan,milestones,owner,resources,effort:["S","M","M","S","S","S","M","L"][i]||"",identified:i<7?rel(-31):rel(-230),due,status,source:i<7?"Self-assessment":"Self-assessment",
       closed:status==="Closed"?rel(-60):"",closure:status==="Closed"?"Verified Conditional Access sign-in logs show MFA on 100% of enclave sign-ins.":"",
       history:[{at:relISO(i<7?-31:-230),by:null,msg:"created"}].concat(status==="Closed"?[{at:relISO(-60),by:null,msg:"status → Closed"}]:[])};
   });

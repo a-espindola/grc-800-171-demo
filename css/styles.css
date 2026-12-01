@@ -198,3 +198,15 @@ tr.click:focus-visible,.tile.click:focus-visible,.stack[data-act]:focus-visible{
 .rptrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .rptlbl{font-size:12.5px;font-weight:600;color:var(--ink-2);min-width:130px}
 .rptbtns{display:flex;gap:6px;flex-wrap:wrap}
+/* Gap analysis */
+.tile.click{cursor:pointer}.tile.click:hover{border-color:var(--line-2)}
+.gk{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:5px;white-space:nowrap}
+.gk-not_met{background:color-mix(in srgb,var(--crit) 16%,transparent);color:var(--crit)}
+.gk-at_risk{background:color-mix(in srgb,var(--serious) 18%,transparent);color:var(--serious)}
+.gk-pending{background:var(--bg);border:1px solid var(--line);color:var(--ink-2)}
+.gstep{white-space:nowrap;line-height:1.9}
+.gapchg{display:grid;grid-template-columns:200px 1fr 1fr;gap:18px;font-size:13px}
+.gapchg .lbl{font-size:11.5px;color:var(--ink-3);font-weight:600;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.gapchg .val{font-size:18px;font-weight:600}
+@media (max-width:900px){.gapchg{grid-template-columns:1fr}}
+a.btn{text-decoration:none;color:inherit}

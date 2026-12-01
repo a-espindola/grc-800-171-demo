@@ -172,12 +172,16 @@ const OBJ_STEPS = [
 const OBJ_STEP_BY_K = Object.fromEntries(OBJ_STEPS.map(s=>[s.k,s]));
 const STEP_VERBS = {
   identify: /^(identified|defined|documented|described|specified|established|determined|designated|developed|inventoried)$/,
-  review:   /^(reviewed|monitored|assessed|analy[sz]ed|audited|tested|evaluated|re-?evaluated|updated|scanned|correlated|tracked|inspected)$/
+  review:   /^(reviewed|monitored|assessed|analy[sz]ed|audited|tested|evaluated|re-?evaluated|updated|scanned|correlated|inspected)$/
 };
 // "Maintained (reviewed and updated)" style objectives are about upkeep, not enforcement.
-const OBJ_STEP_OVERRIDE = { "3.4.1[b]":"identify", "3.4.1[e]":"identify" };
+const OBJ_STEP_OVERRIDE = {
+  "3.4.1[b]":"identify", "3.4.1[e]":"identify",                 // "...includes hardware, software..." documents content
+  "3.11.2[b]":"review", "3.11.2[c]":"review", "3.11.2[d]":"review", "3.11.2[e]":"review", // vulnerability scanning is monitoring
+  "3.11.3[a]":"review", "3.14.1[b]":"review", "3.14.7[b]":"review" // finding vulnerabilities, flaws, unauthorized use is ongoing detection
+};
 function objMainVerb(t){
-  const re=/\b(?:is|are)\s+(?:(?:\w+ly|only|also|not|being)\s+)*([a-z-]+)/gi, ms=[]; let m;
+  const re=/\b(?:is|are)\s+(?:(?:\w+ly|only|also|not|being|and|or)\s+)*([a-z-]+)/gi, ms=[]; let m;
   while((m=re.exec(t||""))) ms.push({v:m[1].toLowerCase(), i:m.index});
   if(!ms.length) return "";
   // Use the last passive verb (the main clause usually comes last: "...users are permitted to execute are defined"),
@@ -262,6 +266,7 @@ async function closeDrawer(force){
 const VIEWS = {
   dashboard:{label:"Dashboard",icon:'<path d="M3 13h8V3H3zm10 8h8V11h-8zM3 21h8v-6H3zm10-18v6h8V3z"/>'},
   controls:{label:"Controls (800-171 / CMMC)",icon:'<path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z"/>',grp:"Compliance"},
+  "gap-analysis":{label:"Gap Analysis",icon:'<path d="M3 3v18h18M7 15l4-4 3 3 6-6M20 8h-4M20 8v4"/>'},
   poam:{label:"POA&M",icon:'<path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>'},
   assessments:{label:"Assessments & Audits",icon:'<path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3"/>'},
   "evidence-requests":{label:"Evidence Requests",icon:'<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 13h6M9 17h4"/>'},
@@ -302,7 +307,7 @@ function render(){
   $("#nav").innerHTML=navHTML();
   const org=settings();
   $("#orgname").textContent = org.org ? org.org : "Set up your organization";
-  const fn = {dashboard:vDashboard, controls:vControls, poam:vPoam, assessments:vAssess, policies:vPolicies, risks:vRisks, assets:vAssets, "access-reviews":vReviews, "evidence-requests":vRequests, incidents:vIncidents, contracts:vContracts, evidence:vEvidence, reports:vReports, "org-settings":vSettings}[VIEW] || vDashboard;
+  const fn = {dashboard:vDashboard, controls:vControls, "gap-analysis":vGaps, poam:vPoam, assessments:vAssess, policies:vPolicies, risks:vRisks, assets:vAssets, "access-reviews":vReviews, "evidence-requests":vRequests, incidents:vIncidents, contracts:vContracts, evidence:vEvidence, reports:vReports, "org-settings":vSettings}[VIEW] || vDashboard;
   $("#main").innerHTML = (MODE==="loading" ? `<div class="empty">Loading workspace…</div>` : fn()) + CREDIT_FOOTER;
   if(aid && !$("#drawer").contains(a)){ const n=document.getElementById(aid); if(n && n!==document.activeElement){ n.focus(); if(sel && n.setSelectionRange) try{n.setSelectionRange(sel[0],sel[1]);}catch(e){} } }
   resolveNames(); makeFocusable($("#main"));
@@ -491,6 +496,8 @@ async function saveControl(id, extra={}){
 }
 
 /* ---------- POA&M ---------- */
+const EFFORTS = [["","Not estimated"],["S","Small — days"],["M","Medium — weeks"],["L","Large — months"]];
+const EFFORT_LABEL = Object.fromEntries(EFFORTS);
 const POAM_SPEC = [
   {k:"ctrl",label:"Requirement",type:"select",options:CONTROLS.map(c=>[c.id,`${c.id} — ${c.title}`])},
   {k:"status",label:"Status",type:"select",options:["Open","In progress","Closed","Risk accepted"]},
@@ -498,6 +505,7 @@ const POAM_SPEC = [
   {k:"plan",label:"Remediation plan",type:"textarea",rows:4},
   {k:"milestones",label:"Milestones",type:"textarea",rows:3,ph:"One per line, e.g. 2026-12-15 — deploy MFA to all users"},
   {k:"owner",label:"Owner"},{k:"resources",label:"Resources / cost estimate"},
+  {k:"effort",label:"Estimated effort",type:"select",options:EFFORTS,help:"Used by Gap Analysis to find quick wins."},
   {k:"identified",label:"Date identified",type:"date"},{k:"due",label:"Scheduled completion",type:"date"},
   {k:"source",label:"Source",type:"select",options:["Self-assessment","C3PAO assessment","Internal audit","Vulnerability scan","Incident","Other"]},
   {k:"closed",label:"Date closed",type:"date"},
@@ -812,8 +820,8 @@ const exportControls=()=>offerFile(`controls_${today()}.csv`, toCSV([["Requireme
   ...CONTROLS.map(c=>{const r=rec("controls",c.id);return [c.id,c.cmmc,FAMILIES[c.fam].name,NIST_R2[c.id]?.t==="basic"?"Basic":"Derived",c.title,c.text,c.pts,(()=>{const x=ctrlDeduction(c,r); return x.kind==="pending"||x.kind==="ssp"?x.label:(x.d?-x.d:0);})(),ctrlDeduction(c,r).note,(()=>{const o=objSummary(c.id);return `${o.met+o.na}/${o.total}`;})(),c.l1?"Yes":"",c.poamEligible?"Yes":"No",STATUS_BY_K[ctrlStatus(c.id)].label,r.partialCredit?"Yes":"",r.responsibility||"",r.owner||"",r.implementer||"",r.impl||"",r.odp||"",(r.evidence||[]).map(e=>e.name+(e.loc?" ("+e.loc+")":"")),r.reviewed||"",r.nextReview||""];})]));
 const exportObjectives=()=>offerFile(`800-171A_objectives_${today()}.csv`, toCSV([["Requirement","CMMC practice","Objective","Step","Determine if","Objective status","Note / evidence","Requirement status","Examine","Interview","Test"],
   ...CONTROLS.flatMap(c=>{const r=rec("controls",c.id), A=NIST_171A[c.id]; return (A?.o||[]).map(([k,t])=>{const o=(r.obj||{})[k||"_"]||{}; return [c.id,c.cmmc,objLabel(c.id,k),OBJ_STEP_BY_K[objStep(c.id,k,t)].label,capFirst(t),(OBJ_ST.find(x=>x[0]===(o.st||""))||[])[1],o.n||"",STATUS_BY_K[ctrlStatus(c.id)].label,(A.e||[]).join("; "),(A.i||[]).join("; "),(A.t||[]).join("; ")];});})]));
-const exportPoam=()=>offerFile(`poam_${today()}.csv`, toCSV([["#","Requirement","CMMC practice","Weakness","Remediation plan","Milestones","Owner","Resources","Identified","Scheduled completion","Status","Closed","Source","L2 eligible"],
-  ...Object.values(S.poam).sort((a,b)=>(a.num||0)-(b.num||0)).map(p=>{const c=CONTROL_BY_ID[p.ctrl];return [p.num,p.ctrl,c?.cmmc,p.weakness,p.plan,p.milestones,p.owner,p.resources,p.identified,p.due,p.status,p.closed,p.source,c?.poamEligible?"Yes":"No"];})]));
+const exportPoam=()=>offerFile(`poam_${today()}.csv`, toCSV([["#","Requirement","CMMC practice","Weakness","Remediation plan","Milestones","Owner","Resources","Identified","Scheduled completion","Status","Closed","Source","L2 eligible","Effort"],
+  ...Object.values(S.poam).sort((a,b)=>(a.num||0)-(b.num||0)).map(p=>{const c=CONTROL_BY_ID[p.ctrl];return [p.num,p.ctrl,c?.cmmc,p.weakness,p.plan,p.milestones,p.owner,p.resources,p.identified,p.due,p.status,p.closed,p.source,c?.poamEligible?"Yes":"No",p.effort?EFFORT_LABEL[p.effort]:""];})]));
 const exportRisks=()=>offerFile(`risk_register_${today()}.csv`, toCSV([["Risk","Description","Category","Owner","Likelihood","Impact","Inherent score","Treatment","Plan","Residual L","Residual I","Status","Related requirements","Next review"],
   ...Object.values(S.risks).map(r=>[r.title,r.desc,r.category,r.owner,r.likelihood,r.impact,riskScore(r),r.treatment,r.plan,r.rl,r.ri,r.status,r.ctrls||[],r.review])]));
 async function importBackup(file){
