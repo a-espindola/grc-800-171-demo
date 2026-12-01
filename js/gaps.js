@@ -47,8 +47,8 @@ function gapStats(list){
   const L=list||gapList();
   return {
     total:L.length,
-    deducted:L.filter(g=>g.kind!=="at_risk").reduce((n,g)=>n+g.pts,0),
-    atRisk:L.filter(g=>g.kind==="at_risk").reduce((n,g)=>n+g.pts,0),
+    deducted:L.filter(g=>g.kind!=="at_risk"||assessorView()).reduce((n,g)=>n+g.pts,0),
+    atRisk:assessorView()?0:L.filter(g=>g.kind==="at_risk").reduce((n,g)=>n+g.pts,0),
     blocking:L.filter(g=>g.blocks && g.kind!=="pending").length,
     uncovered:L.filter(g=>!g.covered && g.kind!=="pending").length,
     quick:L.filter(g=>g.effort==="S" && g.pts>=3).length,
@@ -56,7 +56,7 @@ function gapStats(list){
     byKind:Object.fromEntries(Object.keys(GAP_KINDS).map(k=>[k,L.filter(g=>g.kind===k).length]))
   };
 }
-const gapPts = g => g.ssp ? "SSP required" : g.kind==="at_risk" ? `−${g.pts} at risk` : g.kind==="pending" ? `up to −${g.pts}` : `−${g.pts}`;
+const gapPts = g => g.ssp ? "SSP required" : g.kind==="at_risk" ? (assessorView()?`−${g.pts}`:`−${g.pts} at risk`) : g.kind==="pending" ? `up to −${g.pts}` : `−${g.pts}`;
 const gapStepsText = g => OBJ_STEPS.filter(s=>g.steps[s.k].total).map(s=>`${s.label} ${g.steps[s.k].met}/${g.steps[s.k].total}`).join(" · ");
 const gapNotes = g => [g.notEnforced?"Identified, not enforced":"", g.reviewGap?"Review objective not met":"", g.kind==="pending"&&g.objOpen?`${g.objOpen} of ${g.objTotal} objectives open`:""].filter(Boolean);
 const gapPoamText = g => g.covered ? g.poams.map(p=>`#${p.num}${p.owner?` · ${p.owner}`:""}${p.due?` · due ${fmtDate(p.due)}`:""}`).join("\n") : (g.kind==="pending"?"—":"No POA&M");
@@ -73,7 +73,7 @@ function vGaps(){
   const newGaps=all.filter(g=>g.change==="new");
 
   return head("Gap analysis","Every requirement that isn't fully met, ranked by what matters at assessment: points first, then requirements that can't go on a POA&M. Built from your controls, objectives, POA&M, and assessment snapshots.",
-    `<button class="btn" data-act="gap-csv">Export CSV</button><a class="btn" href="#reports">Reports</a>`)+
+    `${scoreModeToggle()}<button class="btn" data-act="gap-csv">Export CSV</button><a class="btn" href="#reports">Reports</a>`)+
   `<div class="grid g4 gaptiles" style="margin-bottom:14px">
     ${tile("Gaps",st.total,`${st.byKind.not_met} not met · ${st.byKind.at_risk} at risk · ${st.byKind.pending} pending`)}
     ${tile("Points at stake",`−${st.deducted}`,`${st.atRisk?`<span style="color:var(--serious);font-weight:600">−${st.atRisk} more at risk</span> · `:""}SPRS ${sc.score} / 110`,"color:var(--crit)")}

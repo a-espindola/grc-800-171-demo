@@ -100,13 +100,19 @@ async function offerFile(filename, data){
 /* ===================== Scoring & derived state ===================== */
 function ctrlStatus(id){ return rec("controls",id).status || "not_assessed"; }
 const isMet = st => st==="implemented" || st==="na";
+/* Score view: "reported" counts requirements by their status; "assessor" also counts a requirement as NOT MET
+   when it is marked met but an objective is Not met (unless a temporary deficiency is recorded). Per-viewer setting. */
+let SCORE_MODE = (()=>{ try{ return localStorage.getItem("grc-score-mode")==="assessor" ? "assessor" : "reported"; }catch(e){ return "reported"; } })();
+const assessorView = () => SCORE_MODE==="assessor";
+function objAtRisk(c, r){ return isMet(r.status||"not_assessed") && !r.tempDef && objSummary(c.id, r.obj||{}).notMet>0; }
+const scoreModeToggle = () => `<div class="seg" role="group" aria-label="Score view"><button type="button" class="${assessorView()?"":"on"}" data-act="score-mode" data-v="reported" aria-pressed="${!assessorView()}" title="Score from each requirement's status">Reported</button><button type="button" class="${assessorView()?"on":""}" data-act="score-mode" data-v="assessor" aria-pressed="${assessorView()}" title="Also counts requirements marked met with an objective Not met as NOT MET, the way an assessor would">Assessor view</button></div>`;
 
-function computeScore(getRec = id=>rec("controls",id)){
+function computeScore(getRec = id=>rec("controls",id), mode = SCORE_MODE){
   let score=110, met=0; const unmet=[]; let sspMet=true;
   const counts=Object.fromEntries(STATUSES.map(s=>[s.k,0]));
   CONTROLS.forEach(c=>{
     const r=getRec(c.id)||{}; const st=r.status||"not_assessed"; counts[st]++;
-    if(isMet(st)){ met++; return; }
+    if(isMet(st) && !(mode==="assessor" && objAtRisk(c,r))){ met++; return; }
     if(c.id==="3.12.4"){ sspMet=false; unmet.push({c,d:0,r}); return; }
     let d=c.pts; if(PARTIAL_RULES[c.id] && r.partialCredit && st!=="not_assessed") d=PARTIAL_RULES[c.id].pts;
     score-=d; unmet.push({c,d,r});
@@ -115,11 +121,17 @@ function computeScore(getRec = id=>rec("controls",id)){
 }
 /* Per-requirement deduction, matching computeScore() exactly, plus what the score can't show:
    requirements marked met while an objective is Not met ("at risk"), and requirements still pending. */
-function ctrlDeduction(c, r = rec("controls",c.id)){
-  const st=r.status||"not_assessed", o=objSummary(c.id, r.obj||{});
-  if(c.id==="3.12.4") return isMet(st) ? {d:0,kind:"met",label:"—",note:""} : {d:0,kind:"ssp",label:"SSP required",note:"No point value. An assessment can't proceed without an SSP."};
+function ctrlDeduction(c, r = rec("controls",c.id), mode = SCORE_MODE){
+  const st=r.status||"not_assessed", o=objSummary(c.id, r.obj||{}), risk=objAtRisk(c,r), counted=risk&&mode==="assessor";
+  const nm=`${o.notMet} objective${o.notMet>1?"s":""} not met`;
+  if(c.id==="3.12.4"){
+    if(isMet(st) && !counted) return risk ? {d:0,kind:"risk",risk:0,label:"SSP at risk",note:`${nm}. An assessor would find the SSP incomplete.`} : {d:0,kind:isMet(st)&&r.tempDef&&o.notMet?"temp":"met",label:"—",note:isMet(st)&&r.tempDef&&o.notMet?"Temporary deficiency recorded":""};
+    return {d:0,kind:"ssp",label:"SSP required",note:counted?`Counted as NOT MET in assessor view (${nm}).`:"No point value. An assessment can't proceed without an SSP."};
+  }
   if(isMet(st)){
-    if(o.notMet>0) return {d:0,kind:"risk",risk:c.pts,label:`−${c.pts} at risk`,note:`${o.notMet} objective${o.notMet>1?"s":""} not met. An assessor would score this NOT MET.`};
+    if(counted){ let d=c.pts; if(PARTIAL_RULES[c.id] && r.partialCredit) d=PARTIAL_RULES[c.id].pts; return {d,kind:"risk",risk:d,counted:true,label:`−${d}`,note:`At risk: counted as NOT MET in assessor view (${nm}).`}; }
+    if(risk) return {d:0,kind:"risk",risk:c.pts,label:`−${c.pts} at risk`,note:`${nm}. An assessor would score this NOT MET.`};
+    if(o.notMet>0 && r.tempDef) return {d:0,kind:"temp",label:"0",note:"Temporary deficiency (operational plan of action)"};
     return {d:0,kind:"met",label:"0",note:""};
   }
   let d=c.pts, partial=false;
@@ -349,10 +361,10 @@ function vDashboard(){
     ...incidentUpcoming(), ...contractUpcoming(), ...sspUpcoming()
   ].sort((a,b)=>a.d<b.d?-1:1).slice(0,10);
   const unassessed=sc.counts.not_assessed;
-  return head(esc(org.system||"Compliance overview"), `${org.org?esc(org.org)+" · ":""}NIST SP 800-171 Rev 2 · CMMC Level 2`)+
+  return head(esc(org.system||"Compliance overview"), `${org.org?esc(org.org)+" · ":""}NIST SP 800-171 Rev 2 · CMMC Level 2`, scoreModeToggle())+
   (unassessed===110?`<div class="banner info"><span><b>Start here:</b> open <a href="#controls">Controls</a> and record the status of each requirement, then adopt policies from the <a href="#policies">template library</a>. Fill in <a href="#org-settings">Organization</a> details for your SSP.</span></div>`:"")+
   `<div class="grid g4">
-    <div class="card tile"><div class="lbl">SPRS score</div><div class="val" style="color:${scoreColor}">${sc.score}<small> / 110</small></div><div class="meta">DoD Assessment Methodology · range −203 to 110${unassessed?` · ${unassessed} unassessed scored as NOT MET`:""}</div></div>
+    <div class="card tile"><div class="lbl">SPRS score${assessorView()?" · assessor view":""}</div><div class="val" style="color:${scoreColor}">${sc.score}<small> / 110</small></div><div class="meta">${(()=>{const a=computeScore(undefined,"reported").score, b=computeScore(undefined,"assessor").score; return a!==b?`<span style="color:var(--serious);font-weight:600">Reported ${a} · Assessor view ${b}</span> · `:"";})()}DoD Assessment Methodology · range −203 to 110${unassessed?` · ${unassessed} unassessed scored as NOT MET`:""}</div></div>
     <div class="card tile"><div class="lbl">Requirements MET</div><div class="val">${sc.met}<small> / 110</small></div><div class="meter"><i style="width:${pct}%"></i></div><div class="meta">${pct}% · includes N/A</div></div>
     <div class="card tile"><div class="lbl">CMMC Level 1 practices</div><div class="val">${R.l1met}<small> / ${R.l1total}</small></div><div class="meta">${R.l1met===R.l1total?"All FAR 52.204-21 practices met":"No POA&M allowed at Level 1"}</div></div>
     ${(()=>{const t=objTotals(); return `<div class="card tile"><div class="lbl">800-171A objectives met</div><div class="val">${t.met}<small> / ${t.total}</small></div><div class="meter"><i style="width:${Math.round(t.met/t.total*100)}%"></i></div><div class="meta">${t.notMet?`<span style="color:var(--crit);font-weight:600">${t.notMet} not met</span> · `:""}${t.open} not assessed</div></div>`;})()}
@@ -392,20 +404,21 @@ function filteredControls(){
   });
 }
 function dedFooter(list){
-  const sum=a=>a.reduce((n,c)=>{const x=ctrlDeduction(c); n.d+=x.d; if(x.kind==="risk") n.risk+=x.risk; if(x.kind==="pending") n.pend++; return n;},{d:0,risk:0,pend:0});
+  const sum=a=>a.reduce((n,c)=>{const x=ctrlDeduction(c); n.d+=x.d; if(x.kind==="risk"&&!x.counted) n.risk+=x.risk; if(x.counted) n.counted+=x.risk; if(x.kind==="pending") n.pend++; return n;},{d:0,risk:0,pend:0,counted:0});
   const shown=sum(list), all=sum(CONTROLS), sc=computeScore();
   return `<tfoot><tr><td colspan="10" class="dedfoot">
     ${list.length<CONTROLS.length?`<span>Shown (${list.length}): <b class="mono">−${shown.d}</b></span>`:""}
     <span>All 110: <b class="mono">−${all.d}</b> → SPRS <b class="mono">${sc.score}</b> / 110</span>
     ${all.pend?`<span class="muted">${all.pend} pending requirement${all.pend>1?"s are":" is"} counted as not met</span>`:""}
     ${all.risk?`<span class="warnline">−${all.risk} more at risk where a requirement is marked met but an objective is not</span>`:""}
+    ${all.counted?`<span style="color:var(--serious);font-weight:600">Assessor view: includes −${all.counted} from at-risk requirements</span>`:""}
   </td></tr></tfoot>`;
 }
 function vControls(){
   const f=UI.ctrl; const owners=[...new Set(Object.values(S.controls).map(r=>r.owner).filter(Boolean))].sort();
   const list=filteredControls();
   return head("Security requirements", "110 NIST SP 800-171 Rev 2 requirements mapped to CMMC Level 2 practices.",
-    `<button class="btn" data-act="export-controls">Export CSV</button>`)+
+    `${scoreModeToggle()}<button class="btn" data-act="export-controls">Export CSV</button>`)+
   `<div class="filters">
     <input type="search" id="cq" placeholder="Search ID, title, text, owner…" value="${esc(f.q)}" data-filter="ctrl.q">
     <select id="cfam" data-filter="ctrl.fam"><option value="">All families</option>${Object.entries(FAMILIES).map(([k,v])=>`<option value="${k}" ${f.fam===k?"selected":""}>${k} — ${v.name}</option>`).join("")}</select>
@@ -430,6 +443,7 @@ const CTRL_SPEC = [
   {k:"impl",label:"Implementation statement (SSP)",type:"textarea",rows:6,ph:"Describe how this requirement is met: technology, configuration, process, and responsible roles."},
   {k:"odp",label:"Organization-defined parameters",type:"textarea",rows:2,ph:"e.g., session lock = 15 minutes; lockout after 5 attempts"},
   {k:"notes",label:"Assessor / internal notes",type:"textarea",rows:3},
+  {k:"tempDef",label:"Temporary deficiency (operational plan of action)",type:"textarea",rows:2,ph:"Only for something that was working and is temporarily broken, with an operational plan of action restoring it. While filled in, objectives marked Not met don't put this requirement at risk."},
   {k:"reviewed",label:"Last reviewed",type:"date"},
   {k:"nextReview",label:"Next review",type:"date"}
 ];
@@ -473,7 +487,7 @@ function updateObjHint(id){
   const ss=stepSummary(id, readObjectives());
   html+=`<span class="steproll">${OBJ_STEPS.filter(s=>ss[s.k].total).map(s=>{const b=ss[s.k]; return `${stepBadge(s.k)} <span class="mono" style="${b.notMet?"color:var(--crit);font-weight:600":""}">${b.met}/${b.total}</span>`;}).join(" ")}</span>`;
   if(stepGap(id, readObjectives()).notEnforced) html+=`<span class="warnline">Identified but not enforced: the Identify objectives are met, but at least one Enforce objective is not.</span>`;
-  if(cur==="implemented" && sm.notMet>0) html+=`<span class="warnline">An assessor scores this requirement NOT MET while any objective is not met.</span>`;
+  if(cur==="implemented" && sm.notMet>0) html+=($("#f_tempDef")?.value.trim()) ? `<span class="muted">Temporary deficiency recorded: Not met objectives don't put this requirement at risk.</span>` : `<span class="warnline">An assessor scores this requirement NOT MET while any objective is not met.${settings().strictObjectives?" Strict mode will block saving it as Implemented.":""}</span>`;
   if(sug && sug!==cur) html+=`<button class="btn sm wr" data-act="obj-apply" data-v="${sug}">Set status to ${esc(STATUS_BY_K[sug].label)}</button>`;
   h.innerHTML=html;
 }
@@ -482,12 +496,21 @@ async function saveControl(id, extra={}){
   const prev=rec("controls",id); const f=readForm($("#cform")); const evidence=readEvidence(); const obj=readObjectives();
   const next={...prev, ...f, evidence, obj, ...extra};
   const osm=objSummary(id,obj);
-  if(next.status==="implemented" && osm.notMet>0 && !extra._force){
-    const ok=await confirmBox("Mark as implemented?",`${osm.notMet} assessment objective(s) are marked Not met. Under NIST SP 800-171A and CMMC scoring, a requirement is only MET when every objective is met.`,"Save anyway");
-    if(!ok) return;
+  if(next.status==="implemented" && osm.notMet>0 && !next.tempDef && !extra._force){
+    if(settings().strictObjectives){
+      const sug = osm.met+osm.na>0 ? "partial" : "not_implemented";
+      const ans = await modal(`<h3>Strict mode: can't save as Implemented</h3><p class="muted">${osm.notMet} assessment objective(s) are Not met, so an assessor would score this requirement NOT MET. Save it with a status that matches the objectives, or record a temporary deficiency if something that was working is temporarily broken and an operational plan of action is restoring it.</p>
+        <div class="f full" style="margin-top:10px"><label for="tdr">Temporary deficiency: what broke and the operational plan of action</label><textarea id="tdr" rows="3" placeholder="e.g., SIEM log connector failed Nov 20; vendor ticket open; restore by Dec 5 per operational plan of action OPA-07"></textarea></div>`,
+        [{label:"Cancel",value:null},{label:"Record temporary deficiency",value:m=>({td:$("#tdr",m).value.trim()}),check:m=>{ if(!$("#tdr",m).value.trim()){ toast("Describe the deficiency and its operational plan of action"); return false; } return true; }},{label:`Save as ${STATUS_BY_K[sug].label}`,pri:true,value:{st:sug}}]);
+      if(!ans) return;
+      if(ans.st) next.status=ans.st; else next.tempDef=ans.td;
+    } else {
+      const ok=await confirmBox("Mark as implemented?",`${osm.notMet} assessment objective(s) are marked Not met. Under NIST SP 800-171A and CMMC scoring, a requirement is only MET when every objective is met. (Turn on strict mode on the Organization page to block this.)`,"Save anyway");
+      if(!ok) return;
+    }
   }
   const changes=[]; if((prev.status||"not_assessed")!==next.status) changes.push(`status → ${STATUS_BY_K[next.status].label}`);
-  ["owner","impl","nextReview","responsibility"].forEach(k=>{ const pv=k==="responsibility"?(prev[k]||"Organization"):(prev[k]||""); if(pv!==(next[k]||"")) changes.push(k==="impl"?"implementation statement updated":`${k} updated`); });
+  ["owner","impl","nextReview","responsibility","tempDef"].forEach(k=>{ const pv=k==="responsibility"?(prev[k]||"Organization"):(prev[k]||""); if(pv!==(next[k]||"")) changes.push(k==="impl"?"implementation statement updated":k==="tempDef"?(next.tempDef?"temporary deficiency recorded":"temporary deficiency cleared"):`${k} updated`); });
   if(JSON.stringify(prev.evidence||[])!==JSON.stringify(evidence)) changes.push("evidence updated");
   if(JSON.stringify(prev.obj||{})!==JSON.stringify(obj)) changes.push(`objectives ${osm.met+osm.na}/${osm.total} met`);
   if(extra.reviewed) changes.push("reviewed");
@@ -851,7 +874,9 @@ const ORG_SPEC=[
   {sect:"Compliance dates"},
   {k:"targetLevel",label:"Target CMMC level",type:"select",options:["Level 2 (C3PAO)","Level 2 (Self)","Level 1 (Self)","Level 3 (DIBCAC)"]},
   {k:"conditionalDate",label:"Conditional status date",type:"date",help:"POA&M closeout deadline = this date + 180 days"},
-  {k:"assessDate",label:"Next planned assessment",type:"date"},{k:"reviewMonths",label:"Default review cycle (months)",type:"number",min:1,max:36,def:12}
+  {k:"assessDate",label:"Next planned assessment",type:"date"},{k:"reviewMonths",label:"Default review cycle (months)",type:"number",min:1,max:36,def:12},
+  {sect:"Assessment rules"},
+  {k:"strictObjectives",label:"Strict mode: block saving a requirement as Implemented while any of its objectives is Not met (a recorded temporary deficiency is the only override)",type:"checkbox",full:true}
 ];
 function vSettings(){
   return head("Organization","These details populate the SSP and reports.")+
@@ -885,7 +910,7 @@ document.addEventListener("click", async e=>{
     case "open-assess": $("#drawer").dataset.unlocked=""; return openAssess(id);
     case "assess-save": return saveAssess(a.dataset.id);
     case "assess-del": if(await confirmBox("Delete assessment?","Its snapshot and findings are removed.","Delete",true)){ await del("assessments",id); closeDrawer(true);} return;
-    case "assess-snap": { const sc=computeScore(); const ot=objTotals(); const snap={at:new Date().toISOString(),score:sc.score,met:sc.met,objMet:ot.met,objNotMet:ot.notMet,statuses:Object.fromEntries(CONTROLS.map(c=>[c.id,ctrlStatus(c.id)]))}; $("#drawer").dataset.snap=JSON.stringify(snap); drawerDirty=true; a.textContent=`Snapshot captured: score ${sc.score}, ${sc.met}/110 — save to keep`; return; }
+    case "assess-snap": { const sc=computeScore(undefined,"reported"); const ot=objTotals(); const snap={at:new Date().toISOString(),score:sc.score,met:sc.met,objMet:ot.met,objNotMet:ot.notMet,statuses:Object.fromEntries(CONTROLS.map(c=>[c.id,ctrlStatus(c.id)]))}; $("#drawer").dataset.snap=JSON.stringify(snap); drawerDirty=true; a.textContent=`Snapshot captured: score ${sc.score}, ${sc.met}/110 — save to keep`; return; }
     case "finding-add": $("#flist").insertAdjacentHTML("beforeend",findingRow({status:"Open"},$$("#flist [data-f]").length)); drawerDirty=true; return;
     case "finding-del": a.closest("[data-f]").remove(); drawerDirty=true; return;
     case "finding-poam": { const r=a.closest("[data-f]"); const ctrl=$('[data-fk=ctrl]',r).value; if(!CONTROL_BY_ID[ctrl]){ toast("Pick an 800-171 requirement first"); return; } const text=$('[data-fk=text]',r).value; const src=$("#f_type")?.value?.includes("C3PAO")?"C3PAO assessment":$("#f_type")?.value==="Internal audit"?"Internal audit":"Self-assessment"; if(drawerDirty){ if(!await confirmBox("Leave unsaved assessment?","Save the assessment first to keep your edits.","Continue",true)) return; } closeDrawer(true); return openPoam(null,{ctrl,weakness:text,source:src,due:addDays(today(),90)}); }
@@ -904,6 +929,7 @@ document.addEventListener("click", async e=>{
     case "risk-save": { const f=readForm($("#rform")); if(!f.title){toast("Name the risk");return;} const prev=id?rec("risks",id):{}; if(await save("risks",id||uid(),{...prev,...f},id?(prev.status!==f.status?`status → ${f.status}`:"updated"):"created")){drawerDirty=false;toast("Risk saved");closeDrawer(true);} return; }
     case "risk-del": if(await confirmBox("Delete risk?","This can't be undone.","Delete",true)){ await del("risks",id); closeDrawer(true);} return;
     case "org-save": { const f=readForm($("#orgform")); const t=readTables($("#orgform")); if(await save("settings","org",{...settings(),...f,tables:{...(settings().tables||{}),...t}})) toast("Organization saved"); return; }
+    case "score-mode": SCORE_MODE=a.dataset.v==="assessor"?"assessor":"reported"; try{ localStorage.setItem("grc-score-mode",SCORE_MODE); }catch(e){} toast(assessorView()?"Assessor view: at-risk requirements count as NOT MET":"Reported score"); return render();
     case "report": return runReport(a.dataset.k);
     case "export-controls": return exportControls();
     case "export-poam": return exportPoam();

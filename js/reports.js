@@ -13,6 +13,7 @@ function rptHead(B, title, level){
   B.push({t:"p",x:`${o.org||"[Organization]"} — ${o.system||"[System name]"}`,o:{size:26,after:60}});
   B.push({t:"p",x:`${level==="summary"?"Executive summary":"Full report"} · NIST SP 800-171 Rev 2 / CMMC Level 2 · Generated ${fmtDate(today())}`,o:{size:20,color:"595959",after:120}});
   B.push({t:"notice",x:"Demonstration document for educational and practice purposes only. All organization and system details are fictional."});
+  if(assessorView()) B.push({t:"p",x:"Scores in this report use the assessor view: requirements marked met with an objective Not met are counted as NOT MET.",o:{bold:true,size:20,color:"9C3D00",after:160}});
 }
 const rptTable = (B,w,head,rows,empty,small) => B.push(rows.length?{t:"table",w,head,rows,small}:{t:"p",x:empty||"None recorded.",o:{italic:true,color:"595959"}});
 const pct = (n,d) => d ? Math.round(n/d*100)+"%" : "—";

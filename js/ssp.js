@@ -78,7 +78,7 @@ function sspModel(){
   B.push({t:"kv",rows:[["Organization",o.org||""],["Address",o.address||""],["System / enclave",o.system||""],["CAGE / UEI",[o.cage,o.uei].filter(Boolean).join(" / ")],
     ["Contracts with DFARS 252.204-7012",contracts.map(c=>`${c.number}${c.customer?` (${c.customer})`:""}`).join("\n")||"[None listed]"],["Target CMMC level",o.targetLevel||""],["CMMC UID(s)",tbl("systems").filter(s=>s.uid).map(s=>`${s.name}: ${s.uid} (${s.status||""})`).join("\n")||"[None recorded]"],
     ["SSP version",o.sspVersion||""],["Approved",o.sspApproved?fmtDate(o.sspApproved):""],["Next scheduled review",sspNextReview()?fmtDate(sspNextReview()):""],
-    ["SPRS score (DoD Assessment Methodology)",`${sc.score} / 110`],["Requirements MET",`${sc.met} / 110`],["SP 800-171A objectives met",`${ot.met} / ${ot.total}`]]});
+    [`SPRS score (DoD Assessment Methodology${assessorView()?", assessor view":""})`,`${sc.score} / 110`],["Requirements MET",`${sc.met} / 110`],["SP 800-171A objectives met",`${ot.met} / ${ot.total}`]]});
 
   h1("2. Key contacts and roles");
   T("contacts",[1500,1500,1400,1700,1160,2100],"[Add contacts on the Organization page.]");
@@ -120,6 +120,7 @@ function sspModel(){
       lbl("Implementation"); paras(r.impl||"[Not documented]");
       if(r.implementer) B.push({t:"kvline",k:"Implemented by: ",v:r.implementer});
       if(r.odp) B.push({t:"kvline",k:"Organization-defined parameters: ",v:r.odp});
+      if(r.tempDef) B.push({t:"kvline",k:"Temporary deficiency (operational plan of action): ",v:r.tempDef});
       const nm=(NIST_171A[c.id]?.o||[]).filter(([k])=>(r.obj||{})[k||"_"]?.st==="not_met");
       if(nm.length){ lbl("Objectives not met"); B.push({t:"table",small:true,w:[1500,1100,3600,3160],head:["Objective","Step","Determine if","Note"],rows:nm.map(([k,t])=>[objLabel(c.id,k),OBJ_STEP_BY_K[objStep(c.id,k,t)].label,capFirst(t),(r.obj||{})[k||"_"]?.n||""])}); }
       if((r.evidence||[]).length){ lbl("Evidence"); B.push({t:"table",small:true,w:[3400,4460,1500],head:["Evidence","Location","Collected"],rows:r.evidence.map(e=>[e.name||"",e.loc||"",e.date||""])}); }
